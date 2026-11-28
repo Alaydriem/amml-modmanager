@@ -115,3 +115,49 @@ fn injection_without_the_lease_is_refused_but_a_clear_is_not() {
     assert_eq!(key, Err(LinkError::Api(ApiError::Refused)));
     assert_eq!(clear, Ok(()));
 }
+
+const KEYS_PASS: &str = "namespace = \"test\"\nname = \"alaydriem-studio\"\ninput_passthrough = [87, 27]\n\
+display_name = \"Studio\"\nversion = \"0.1.0\"\nauthor = \"Alaydriem\"\nconfig_path = \"config.hcl\"\n\
+claim \"Input\" {\n  mode                = \"Exclusive\"\n  reason              = \"the editor\"\n  \
+pass_pointer_motion = true\n}\n";
+
+static ESCAPE_ONLY: [KeyCode; 1] = [KeyCode::ESCAPE];
+
+#[test]
+fn a_runtime_passthrough_replaces_the_descriptors_until_cleared() {
+    let mut link = InputLink::new(Some(&claim_of(KEYS_PASS)));
+    let Some(descriptor) = link.request() else { panic!("no request") };
+    assert_eq!(descriptor.passthrough, &[KeyCode::W, KeyCode::ESCAPE][..]);
+    assert_eq!(descriptor.blocks, InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS);
+
+    link.set_passthrough(Some((&ESCAPE_ONLY, false)));
+    let Some(narrowed) = link.request() else { panic!("no request") };
+    assert_eq!(narrowed.passthrough, &[KeyCode::ESCAPE][..]);
+    assert_eq!(narrowed.blocks, InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS | InputBlocks::LOOK);
+    assert_eq!(narrowed.mode, descriptor.mode);
+
+    link.set_passthrough(None);
+    assert_eq!(link.request(), Some(descriptor));
+
+    let mut none = InputLink::new(None);
+    none.set_passthrough(Some((&ESCAPE_ONLY, false)));
+    assert!(none.request().is_none(), "no Input claim, no request");
+}
+
+#[test]
+fn the_next_lease_takes_the_runtime_passthrough() {
+    let connection = FakeTable::link_without_frame_with(KEYS_PASS);
+    connection.link.set_input_passthrough(Some((&ESCAPE_ONLY, false)));
+
+    assert_eq!(connection.link.acquire(Capability::Input), Ok(AcquireOutcome::Granted));
+    assert!(!connection.game.real_key(KeyCode::W.0, true), "W is blocked under the narrowed lease");
+    assert!(connection.game.real_key(KeyCode::ESCAPE.0, true), "Esc still reaches the game");
+    connection.game.real_key(KeyCode::W.0, false);
+    connection.game.real_key(KeyCode::ESCAPE.0, false);
+    connection.link.release(Capability::Input);
+
+    connection.link.set_input_passthrough(None);
+    assert_eq!(connection.link.acquire(Capability::Input), Ok(AcquireOutcome::Granted));
+    assert!(connection.game.real_key(KeyCode::W.0, true), "the descriptor's W passes again");
+    connection.link.release(Capability::Input);
+}

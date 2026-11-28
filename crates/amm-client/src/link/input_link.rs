@@ -17,6 +17,8 @@ use amml_api::{
 /// holds before the lease.
 pub struct InputLink {
     request: Option<LeaseRequest>,
+    // the request with the mod's runtime passthrough, used by the next acquire in place of `request`
+    narrowed: Option<LeaseRequest>,
     lease: Option<Arc<InputLease>>,
     keys: HashMap<KeyCode, KeyHold>,
     buttons: Vec<(MouseButton, ButtonHold)>,
@@ -26,7 +28,13 @@ impl InputLink {
     /// The link of a descriptor with `claim` as its `Input` claim, or of one with no `Input` claim. The passthrough
     /// keys are leaked once, because a lease request holds them as `'static`; a key code above 0xFF is dropped.
     pub fn new(claim: Option<&InputClaim>) -> Self {
-        Self { request: claim.map(Self::request_for), lease: None, keys: HashMap::new(), buttons: Vec::new() }
+        Self {
+            request: claim.map(Self::request_for),
+            narrowed: None,
+            lease: None,
+            keys: HashMap::new(),
+            buttons: Vec::new(),
+        }
     }
 
     // `full_block` blocks every real input. Otherwise the lease blocks the real keys (but the passthrough keys) and
@@ -55,9 +63,23 @@ impl InputLink {
         LeaseRequest { mode, blocks, passthrough: Box::leak(passthrough.into_boxed_slice()), preempt: false }
     }
 
-    /// The request the link gives the loader; `None` for a descriptor with no `Input` claim.
+    /// The request the link gives the loader at the next acquire: the descriptor's, or the one `set_passthrough` set;
+    /// `None` for a descriptor with no `Input` claim.
     pub fn request(&self) -> Option<LeaseRequest> {
-        self.request
+        self.narrowed.or(self.request)
+    }
+
+    /// The passthrough of the next acquire: `Some((keys, pass_pointer_motion))` replaces the descriptor's keys and
+    /// pointer rule (the claim's mode and full block stay), `None` puts the descriptor's back. A held lease keeps the
+    /// request it was taken with until it is released. The keys are `'static`, so nothing is leaked per call.
+    pub fn set_passthrough(&mut self, passthrough: Option<(&'static [KeyCode], bool)>) {
+        self.narrowed = match (self.request, passthrough) {
+            (Some(request), Some((keys, pass_pointer_motion))) => {
+                let blocks = if pass_pointer_motion { request.blocks } else { request.blocks | InputBlocks::LOOK };
+                Some(LeaseRequest { blocks, passthrough: keys, ..request })
+            }
+            _ => None,
+        };
     }
 
     /// The loader's id of the held lease.

@@ -5,7 +5,7 @@ use amm_abi::types::{AmmCallbacks, AmmHandle, AmmStatus};
 use amm_core::errors::LinkError;
 use amm_core::structs::event::ModEvent;
 use amm_core::structs::lease::AcquireOutcome;
-use amml_api::{ApiError, Area, Ctx, KeyCode, MouseButton, MoveIntent};
+use amml_api::{ApiError, Area, Ctx, KeyCode, LeaseRequest, MouseButton, MoveIntent};
 
 use super::{EventDrain, InputLink, LinkShared, LinkState, ManagerTables, PointerOp};
 
@@ -305,6 +305,16 @@ impl LinkCell {
             (None, Some(kept)) => Ok(InputLink::outcome(kept.state()).unwrap_or(AcquireOutcome::Preempted)),
             (None, None) => Ok(outcome),
         }
+    }
+
+    /// The passthrough of the next input lease (`InputLink::set_passthrough`).
+    pub(crate) fn set_input_passthrough(&self, passthrough: Option<(&'static [KeyCode], bool)>) {
+        self.lock().input.set_passthrough(passthrough);
+    }
+
+    /// The request the next input lease is taken with.
+    pub(crate) fn input_request(&self) -> Option<LeaseRequest> {
+        self.lock().input.request()
     }
 
     /// Lets go of every key and button, then ends the lease.

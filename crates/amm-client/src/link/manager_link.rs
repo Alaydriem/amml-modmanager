@@ -19,7 +19,7 @@ use amml_api::amml_abi::{
 };
 use amml_api::{
     ApiError, CaptureRequest, CaptureStream, Ctx, Event, EventCtx, HookOrder, InjectedInputReleasedExt, KeyCode,
-    Listener, MoveIntent, ProviderGoneExt, ProviderReadyExt, ShotId, ShotLayers,
+    LeaseRequest, Listener, MoveIntent, ProviderGoneExt, ProviderReadyExt, ShotId, ShotLayers,
 };
 use serde::de::DeserializeOwned;
 
@@ -229,6 +229,19 @@ impl ManagerLink {
         // SAFETY: acquire takes plain values; the handle is this link's until it unregisters
         let result = unsafe { acquire(handle, capability) };
         Ok(AcquireOutcome::from(result))
+    }
+
+    /// The keys (and whether mouse look) the game still gets under the next `Input` lease, in place of the
+    /// descriptor's `input_passthrough` and `pass_pointer_motion`: `Some((keys, pass_pointer_motion))` sets them,
+    /// `None` puts the descriptor's back. The claim's mode and full block stay. A held lease keeps its own: release
+    /// `Input` and acquire it again to apply the change.
+    pub fn set_input_passthrough(&self, passthrough: Option<(&'static [KeyCode], bool)>) {
+        self.cell.set_input_passthrough(passthrough);
+    }
+
+    /// The request the next `Input` lease is taken with; `None` for a descriptor with no `Input` claim.
+    pub fn input_request(&self) -> Option<LeaseRequest> {
+        self.cell.input_request()
     }
 
     /// Gives a lease back. `Input` lets go of every key and button the link holds and ends the input lease.
