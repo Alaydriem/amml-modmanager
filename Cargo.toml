@@ -15,7 +15,7 @@ members = [
 ]
 
 [workspace.package]
-version = "26.63.8"
+version = "26.65.0"
 edition = "2024"
 rust-version = "1.98"
 authors = ["Charles R. Portwood II"]
@@ -48,10 +48,10 @@ windows = "0.62.2"
 # The PE reader of the export test of the manager DLL
 object = { version = "0.40.0", default-features = false, features = ["read_core", "pe"] }
 # The UI toolkit, from the amml repository at release tag 26.63.8
-amml-ui = { git = "https://github.com/Alaydriem/amml.git", tag = "26.63.8" }
-amml-i18n = { git = "https://github.com/Alaydriem/amml.git", tag = "26.63.8" }
-amml-i18n-tool = { git = "https://github.com/Alaydriem/amml.git", tag = "26.63.8" }
-amml-ui-rules = { git = "https://github.com/Alaydriem/amml.git", tag = "26.63.8" }
+amml-ui = { git = "https://github.com/Alaydriem/amml.git", tag = "26.65.0" }
+amml-i18n = { git = "https://github.com/Alaydriem/amml.git", tag = "26.65.0" }
+amml-i18n-tool = { git = "https://github.com/Alaydriem/amml.git", tag = "26.65.0" }
+amml-ui-rules = { git = "https://github.com/Alaydriem/amml.git", tag = "26.65.0" }
 amm-core = { path = "crates/amm-core" }
 amm-abi = { path = "crates/amm-abi" }
 amm-store = { path = "crates/amm-store" }
@@ -60,10 +60,10 @@ amm-client = { path = "crates/amm-client" }
 amm-ffi = { path = "crates/amm-ffi" }
 amm-overlay = { path = "crates/amm-overlay" }
 # The AMML stable mod API and its ABI types, from the amml repository at release tag 26.63.8
-amml-abi = { git = "https://github.com/Alaydriem/amml.git", tag = "26.63.8" }
-amml-api = { git = "https://github.com/Alaydriem/amml.git", tag = "26.63.8", features = ["d3d"] }
+amml-abi = { git = "https://github.com/Alaydriem/amml.git", tag = "26.65.0" }
+amml-api = { git = "https://github.com/Alaydriem/amml.git", tag = "26.65.0", features = ["d3d"] }
 # The loader runtime, for tests only
-amml-runtime = { git = "https://github.com/Alaydriem/amml.git", tag = "26.63.8" }
+amml-runtime = { git = "https://github.com/Alaydriem/amml.git", tag = "26.65.0" }
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
