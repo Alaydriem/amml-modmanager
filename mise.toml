@@ -174,3 +174,14 @@ for mod in modmanager managerprobe; do
   echo "installed dist/@amml/$mod -> $target"
 done
 '''
+
+[tasks.ingame]
+description = "Packages modmanager and its probe mod (@amml/managerprobe) and runs them in game on an AMML test instance through amml's mod-neutral runner (mise run ingame-run, see docs/ingame.md in amml); the steps and checks are in scripts/ingame-steps.sh. Passes on 'ingame modmanager: pass'"
+dir = "{{config_root}}"
+shell = "bash -c"
+usage = '''
+flag "--instance <name>" required=#true help="The test instance folder under %LOCALAPPDATA%/amml/instances"
+flag "--amml <dir>" help="The amml checkout; default: AMML_DIR, else ../amml"
+flag "--world <level_id>" help="The world folder name under the instance's data_dir; default: the amml-test world"
+'''
+run = "bash scripts/ingame.sh"
