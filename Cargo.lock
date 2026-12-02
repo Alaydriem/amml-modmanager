@@ -221,11 +221,13 @@ dependencies = [
 
 [[package]]
 name = "amml-abi"
-version = "26.65.1"
+version = "26.65.2"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.65.2#56009f5724c905f97a7410c4fe0511b9bc3bdafe"
 
 [[package]]
 name = "amml-api"
-version = "26.65.1"
+version = "26.65.2"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.65.2#56009f5724c905f97a7410c4fe0511b9bc3bdafe"
 dependencies = [
  "amml-abi",
  "amml-runtime",
@@ -235,7 +237,8 @@ dependencies = [
 
 [[package]]
 name = "amml-data"
-version = "26.65.1"
+version = "26.65.2"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.65.2#56009f5724c905f97a7410c4fe0511b9bc3bdafe"
 dependencies = [
  "hcl-rs",
  "pelite",
@@ -245,7 +248,8 @@ dependencies = [
 
 [[package]]
 name = "amml-derive"
-version = "26.65.1"
+version = "26.65.2"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.65.2#56009f5724c905f97a7410c4fe0511b9bc3bdafe"
 dependencies = [
  "amml-data",
  "clap",
@@ -259,7 +263,8 @@ dependencies = [
 
 [[package]]
 name = "amml-i18n"
-version = "26.65.1"
+version = "26.65.2"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.65.2#56009f5724c905f97a7410c4fe0511b9bc3bdafe"
 dependencies = [
  "curia",
  "icu_locale_core",
@@ -272,7 +277,8 @@ dependencies = [
 
 [[package]]
 name = "amml-i18n-tool"
-version = "26.65.1"
+version = "26.65.2"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.65.2#56009f5724c905f97a7410c4fe0511b9bc3bdafe"
 dependencies = [
  "amml-i18n",
  "icu_locale_core",
@@ -284,7 +290,8 @@ dependencies = [
 
 [[package]]
 name = "amml-runtime"
-version = "26.65.1"
+version = "26.65.2"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.65.2#56009f5724c905f97a7410c4fe0511b9bc3bdafe"
 dependencies = [
  "amml-abi",
  "amml-data",
@@ -296,7 +303,8 @@ dependencies = [
 
 [[package]]
 name = "amml-ui"
-version = "26.65.1"
+version = "26.65.2"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.65.2#56009f5724c905f97a7410c4fe0511b9bc3bdafe"
 dependencies = [
  "amml-i18n",
  "curia",
@@ -305,7 +313,8 @@ dependencies = [
 
 [[package]]
 name = "amml-ui-rules"
-version = "26.65.1"
+version = "26.65.2"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.65.2#56009f5724c905f97a7410c4fe0511b9bc3bdafe"
 
 [[package]]
 name = "android-activity"
