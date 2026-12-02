@@ -144,11 +144,12 @@ run = [
 jq = "1.8.1"
 
 [tasks.install]
-description = "Checks the instance, runs package and package-probe, then copies dist/@amml/modmanager and dist/@amml/managerprobe into mods/amml/@amml/ of an AMML instance under %LOCALAPPDATA%/amml/instances (--instance, required). Refuses 1.26.63.01 and 1.26.63.01-P, and an instance whose amml/instance.hcl has no data_dir. Each mod's config/ stays. Close the game first: a running game locks the DLL"
+description = "Checks the instance, runs package, then copies dist/@amml/modmanager into mods/amml/@amml/ of an AMML instance (with --probe, also runs package-probe and copies dist/@amml/managerprobe) under %LOCALAPPDATA%/amml/instances (--instance, required). Refuses 1.26.63.01 and 1.26.63.01-P, and an instance whose amml/instance.hcl has no data_dir. Each mod's config/ stays. Close the game first: a running game locks the DLL"
 dir = "{{config_root}}"
 shell = "bash -c"
 usage = '''
 flag "--instance <name>" help="The instance folder under %LOCALAPPDATA%/amml/instances (required)"
+flag "--probe" help="Also package and install the probe mod (@amml/managerprobe)"
 '''
 run = '''
 set -e
@@ -165,9 +166,13 @@ esac
 [ -f "$instance/Minecraft.Windows.exe" ] || { echo "no instance at $instance"; exit 1; }
 [ -f "$instance/amml/instance.hcl" ] || { echo "refusing $name: no amml/instance.hcl"; exit 1; }
 grep -Eq '^[[:space:]]*data_dir[[:space:]]*=' "$instance/amml/instance.hcl" || { echo "refusing $name: amml/instance.hcl has no data_dir"; exit 1; }
+mods="modmanager"
 mise run package
-mise run package-probe
-for mod in modmanager managerprobe; do
+if [ "${usage_probe:-false}" = "true" ]; then
+  mise run package-probe
+  mods="$mods managerprobe"
+fi
+for mod in $mods; do
   target="$instance/mods/amml/@amml/$mod"
   mkdir -p "$target"
   cp -r "dist/@amml/$mod/." "$target/"

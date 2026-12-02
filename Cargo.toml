@@ -68,3 +68,12 @@ amml-runtime = { git = "https://github.com/Alaydriem/amml.git", tag = "26.65.0" 
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+[patch."https://github.com/Alaydriem/amml.git"]
+amml-api = { path = "../amml/sdk/api" }
+amml-ui = { path = "../amml/ui/kit" }
+amml-i18n = { path = "../amml/i18n/runtime" }
+amml-i18n-tool = { path = "../amml/i18n/tool" }
+amml-ui-rules = { path = "../amml/ui/rules" }
+amml-abi = { path = "../amml/loader/abi" }
+amml-runtime = { path = "../amml/loader/runtime" }
