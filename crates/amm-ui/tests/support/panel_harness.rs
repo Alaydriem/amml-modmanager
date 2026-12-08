@@ -1,5 +1,5 @@
 use amm_core::structs::registry::ModIndex;
-use amm_ui::model::{PanelAction, PanelController, PanelIntent, PanelModel, PanelPage, PanelTab};
+use amm_ui::model::{ImageTarget, PanelAction, PanelController, PanelIntent, PanelModel, PanelPage, PanelTab};
 use amm_ui::runtime::{IconTextures, PanelLocale};
 use amm_ui::views::PanelLayout;
 use amml_ui::font::FontSource;
@@ -19,6 +19,8 @@ pub struct PanelHarness {
     pub mods: FourMods,
     pub controller: PanelController,
     pub actions: Vec<PanelAction>,
+    // every image pick the panel asked for; the harness's file dialog answers with no file
+    pub pick_requests: Vec<ImageTarget>,
     pub screen: Rect,
     ctx: Context,
     icons: IconTextures,
@@ -42,11 +44,12 @@ impl PanelHarness {
         let ctx = Context::default();
         Theme::install(&ctx, FontSource::Embedded);
         UiLocale::set(&ctx, PanelLocale::localizer(code));
-        let controller = PanelController::new();
+        let controller = PanelController::with_image_chooser(|| None);
         let mut harness = Self {
             mods,
             controller,
             actions: Vec::new(),
+            pick_requests: Vec::new(),
             screen,
             ctx,
             icons: IconTextures::new(),
@@ -98,6 +101,9 @@ impl PanelHarness {
         for intent in intents {
             match intent {
                 PanelIntent::Action(action) => {
+                    if let PanelAction::PickImage(target) = &action {
+                        self.pick_requests.push(target.clone());
+                    }
                     if let Some(action) = self.controller.on_action(&action) {
                         self.actions.push(action);
                     }

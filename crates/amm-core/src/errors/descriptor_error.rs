@@ -14,6 +14,8 @@ pub enum DescriptorError {
     ReservedName(String),
     #[error("range, step or options of {path} are not valid")]
     BadKind { path: String },
+    #[error("{path} refers to {reference}, which does not exist or is the wrong kind")]
+    BadReference { path: String, reference: String },
     #[error("not a dotted path of identifiers: {0}")]
     BadPath(String),
     #[error("keybind {action} stores its chord at {path}, which is not a chord field")]

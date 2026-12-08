@@ -41,7 +41,7 @@ impl Scene {
         for cap in [Capability::Hud, Capability::Overlay] {
             manager.acquire(minimap, cap, 0).map_err(fail)?;
         }
-        for cap in [Capability::Input, Capability::Hud, Capability::Overlay, Capability::WorldDraw] {
+        for cap in [Capability::Hud, Capability::Overlay, Capability::WorldDraw] {
             manager.acquire(freecam, cap, 0).map_err(fail)?;
         }
         manager.acquire(dejavu, Capability::Camera, 0).map_err(fail)?;

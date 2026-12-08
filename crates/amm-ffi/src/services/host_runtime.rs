@@ -786,7 +786,8 @@ impl HostRuntime {
                 self.set_locale(code);
                 Ok(())
             }
-            PanelAction::Select(_) | PanelAction::SelectTab(_) => Ok(()),
+            // the panel's controller keeps a pick: it opens the file dialog and later gives an `Edit`
+            PanelAction::Select(_) | PanelAction::SelectTab(_) | PanelAction::PickImage(_) => Ok(()),
         };
         if let Err(error) = result {
             curia::warn!("panel action refused", { error: error.to_string() });

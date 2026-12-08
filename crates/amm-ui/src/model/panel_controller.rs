@@ -1,7 +1,10 @@
 use amm_core::structs::descriptor::Chord;
 use amm_core::structs::input::Modifiers;
 
-use crate::model::{PanelAction, PanelPage, PanelTab, RebindTarget};
+use std::path::PathBuf;
+
+use crate::AmmMessage;
+use crate::model::{ImagePick, PanelAction, PanelModel, PanelPage, PanelTab, RebindTarget};
 
 /// The panel's own state between frames: the page and tab shown and a keybind waiting for its new
 /// chord. It turns the operator's raw actions into the actions the host applies. Edits save on
@@ -17,6 +20,8 @@ pub struct PanelController {
     solo: Option<u32>,
     // true once a second key joined a held modifier, until every modifier is released
     mixed: bool,
+    // the file dialog of the image field being chosen
+    image_pick: ImagePick,
 }
 
 impl PanelController {
@@ -32,6 +37,21 @@ impl PanelController {
         Self::default()
     }
 
+    /// A controller whose image fields get their file from `chooser` instead of the file dialog.
+    pub fn with_image_chooser(chooser: fn() -> Option<PathBuf>) -> Self {
+        Self { image_pick: ImagePick::with_chooser(chooser), ..Self::default() }
+    }
+
+    /// Why the last chosen image was refused, for the General tab to show.
+    pub fn image_refusal(&self) -> Option<AmmMessage> {
+        self.image_pick.refusal()
+    }
+
+    /// The edit for an image the person chose since the last frame, if any.
+    pub fn finish_image_pick(&mut self, model: &PanelModel) -> Option<PanelAction> {
+        self.image_pick.finish(model)
+    }
+
     /// The action for the host, or `None` when the panel keeps it. A page, tab or close drops a
     /// waiting rebind.
     pub fn on_action(&mut self, a: &PanelAction) -> Option<PanelAction> {
@@ -45,6 +65,10 @@ impl PanelController {
                 self.stop_rebind();
             }
             PanelAction::Close | PanelAction::Rebind { .. } | PanelAction::RebindToggle(_) => self.stop_rebind(),
+            PanelAction::PickImage(target) => {
+                self.image_pick.start(target.clone());
+                return None;
+            }
             _ => {}
         }
         Some(a.clone())

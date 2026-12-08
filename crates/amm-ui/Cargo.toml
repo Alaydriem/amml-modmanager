@@ -30,9 +30,10 @@ amml-i18n.workspace = true
 amm-core = { workspace = true, features = ["egui"] }
 egui.workspace = true
 hcl-rs.workspace = true
+image = { workspace = true, features = ["jpeg"] }
+rfd.workspace = true
 
 [dev-dependencies]
 eframe.workspace = true
-image.workspace = true
 amml-i18n-tool.workspace = true
 amml-ui-rules.workspace = true

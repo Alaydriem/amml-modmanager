@@ -30,8 +30,10 @@ curia.workspace = true
 bytemuck.workspace = true
 png.workspace = true
 arc-swap.workspace = true
+uuid.workspace = true
 egui = { workspace = true, optional = true }
 
 [dev-dependencies]
 amm-core = { path = ".", features = ["egui"] }
 egui.workspace = true
+tempfile.workspace = true

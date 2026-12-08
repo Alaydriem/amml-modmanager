@@ -182,6 +182,11 @@ impl ManagerService {
         Ok((index, checked))
     }
 
+    /// The folder of the mod's config file: where its `images` folder is. `None` for a free slot.
+    pub fn config_dir(&self, index: ModIndex) -> Option<&Path> {
+        self.mods.get(usize::from(index.0))?.as_ref()?.config_path.parent()
+    }
+
     /// Sets or clears the icon of the mod in `index`. A slot with no mod is `UnknownMod`.
     pub fn set_icon(&mut self, index: ModIndex, icon: Option<ModIcon>) -> Result<(), ManagerError> {
         self.registry.get(index).ok_or(ManagerError::UnknownMod)?;

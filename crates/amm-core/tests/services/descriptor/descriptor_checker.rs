@@ -1,6 +1,9 @@
 use amm_core::errors::DescriptorError;
 use amm_core::services::descriptor::DescriptorChecker;
-use amm_core::structs::descriptor::{Capability, Chord, Descriptor, FieldKind, KeyScope, KeybindDecl, SettingField};
+use amm_core::structs::descriptor::{
+    Capability, Chord, Descriptor, EnumStyle, FieldKind, KeyScope, KeybindDecl, ListSummary, SettingField, ShowWhen,
+    TextFormat,
+};
 
 const SPEC_EXAMPLE: &str = r##"
 namespace   = "alaydriem"
@@ -516,4 +519,377 @@ fn amml_modmanager_is_reserved() {
 
     assert_eq!(checker().check(&manager), Err(DescriptorError::ReservedName("@amml/modmanager".into())));
     assert_eq!(checker().check(&other_in_namespace), Ok(()));
+}
+
+const SERVERS_FIELDS: &str = r##"
+field "source.url" {
+  label   = "URL"
+  kind    = "text"
+  format  = "url"
+  placeholder = "https://"
+  default = ""
+  apply   = "Live"
+}
+field "servers" {
+  label = "Servers"
+  kind  = "list"
+  add   = "Add server"
+  item {
+    field "name" {
+      kind  = "text"
+      label = "Name"
+    }
+    field "port" {
+      kind    = "int"
+      label   = "Port"
+      min     = 1
+      max     = 65535
+      default = 19132
+    }
+    field "background" {
+      kind  = "image"
+      label = "Background"
+    }
+  }
+  default = []
+  apply   = "Live"
+}
+"##;
+
+#[test]
+fn text_list_and_image_kinds_parse_from_the_servers_shape() {
+    let descriptor = parse_fields(SERVERS_FIELDS).unwrap();
+
+    let fields = &descriptor.settings[0].fields;
+    assert_eq!(
+        fields[0].kind,
+        FieldKind::Text { placeholder: Some("https://".into()), format: Some(TextFormat::Url), lines: 1 }
+    );
+    let FieldKind::List { add, item, .. } = &fields[1].kind else {
+        panic!("not a list");
+    };
+    assert_eq!(add, "Add server");
+    let names: Vec<_> = item.iter().map(|field| field.name.as_str()).collect();
+    assert_eq!(names, ["name", "port", "background"]);
+    assert_eq!(item[0].kind, FieldKind::Text { placeholder: None, format: None, lines: 1 });
+    assert_eq!(item[0].default, hcl::Value::from(""));
+    assert_eq!(item[1].kind, FieldKind::Int { min: 1, max: 65535, step: 1 });
+    assert_eq!(item[1].default, hcl::Value::from(19132));
+    assert_eq!(item[2].kind, FieldKind::Image);
+    assert_eq!(item[2].default, hcl::Value::from(""));
+}
+
+#[test]
+fn a_list_inside_a_list_is_refused() {
+    let nested = r##"
+field "outer" {
+  label = "Outer"
+  kind  = "list"
+  add   = "Add"
+  item {
+    field "inner" {
+      kind  = "list"
+      label = "Inner"
+      add   = "Add"
+    }
+  }
+  default = []
+  apply   = "Live"
+}
+"##;
+
+    assert!(matches!(parse_fields(nested), Err(DescriptorError::Parse(_))));
+}
+
+#[test]
+fn a_list_item_with_a_bad_default_or_a_repeated_name_is_refused() {
+    let list = |items: &str| {
+        format!(
+            "field \"l\" {{\n label = \"L\"\n kind = \"list\"\n add = \"Add\"\n item {{\n{items}\n }}\n default = []\n apply = \"Live\"\n}}\n"
+        )
+    };
+    let item = |name: &str, body: &str| format!("field \"{name}\" {{\n label = \"X\"\n {body}\n}}\n");
+
+    let bad_default = list(&item("port", "kind = \"int\"\n min = 1\n max = 10\n default = 11"));
+    assert_eq!(parse_fields(&bad_default), Err(DescriptorError::DefaultOutOfRange { path: "l.port".into() }));
+    let int_without_default = list(&item("port", "kind = \"int\""));
+    assert!(matches!(parse_fields(&int_without_default), Err(DescriptorError::Parse(_))));
+    let no_items = list("");
+    assert!(parse_fields(&no_items).is_err());
+    let bad_name = list(&item("a.b", "kind = \"text\""));
+    assert_eq!(parse_fields(&bad_name), Err(DescriptorError::BadKind { path: "l".into() }));
+}
+
+#[test]
+fn a_list_default_that_is_not_a_valid_list_is_refused() {
+    let bad = SERVERS_FIELDS.replace("default = []", "default = [\"x\"]");
+
+    assert_eq!(parse_fields(&bad), Err(DescriptorError::DefaultWrongType { path: "servers".into() }));
+    let bad_url = SERVERS_FIELDS.replace("default = \"\"", "default = \"ftp://x\"");
+    assert_eq!(parse_fields(&bad_url), Err(DescriptorError::DefaultWrongType { path: "source.url".into() }));
+}
+
+const MODE_FIELD: &str = r##"
+field "source.mode" {
+  label   = "Source"
+  kind    = { enum = { options = [{ value = "list", label = "List" }, { value = "url", label = "URL" }] STYLE } }
+  default = "list"
+  apply   = "Live"
+}
+"##;
+
+fn mode_field(style: &str) -> String {
+    MODE_FIELD.replace("STYLE", style)
+}
+
+#[test]
+fn show_when_names_a_field_of_the_same_descriptor() {
+    let dependent = |target: &str| {
+        format!(
+            "{}
+field \"source.url\" {{
+ label = \"URL\"
+ kind = \"text\"
+ show_when = {{ field = \"{target}\", equals = \"url\" }}
+ default = \"\"
+ apply = \"Live\"
+}}
+",
+            mode_field("")
+        )
+    };
+
+    let descriptor = parse_fields(&dependent("source.mode")).unwrap();
+    let url = &descriptor.settings[0].fields[1];
+    assert_eq!(url.show_when, Some(ShowWhen { field: "source.mode".into(), equals: hcl::Value::from("url") }));
+    assert_eq!(descriptor.settings[0].fields[0].show_when, None);
+    assert_eq!(
+        parse_fields(&dependent("source.nope")),
+        Err(DescriptorError::BadReference { path: "source.url".into(), reference: "source.nope".into() })
+    );
+    assert_eq!(
+        parse_fields(&dependent("source.url")),
+        Err(DescriptorError::BadReference { path: "source.url".into(), reference: "source.url".into() })
+    );
+}
+
+#[test]
+fn segmented_style_parses_and_dropdown_is_the_default() {
+    let kind_of = |style: &str| match parse_fields(&mode_field(style)).unwrap().settings[0].fields[0].kind.clone() {
+        FieldKind::Enum { style, .. } => style,
+        other => panic!("not an enum: {other:?}"),
+    };
+
+    assert_eq!(kind_of(""), EnumStyle::Dropdown);
+    assert_eq!(kind_of(", style = \"segmented\""), EnumStyle::Segmented);
+    assert!(matches!(parse_fields(&mode_field(", style = \"tabs\"")), Err(DescriptorError::Parse(_))));
+}
+
+#[test]
+fn text_lines_out_of_range_is_refused() {
+    let text = |lines: &str| {
+        format!(
+            "field \"t\" {{
+ label = \"T\"
+ kind = \"text\"
+ {lines}
+ default = \"\"
+ apply = \"Live\"
+}}
+"
+        )
+    };
+    let lines_of = |lines: &str| match parse_fields(&text(lines)).unwrap().settings[0].fields[0].kind.clone() {
+        FieldKind::Text { lines, .. } => lines,
+        other => panic!("not a text: {other:?}"),
+    };
+
+    assert_eq!(lines_of(""), 1);
+    assert_eq!(lines_of("lines = 3"), 3);
+    assert_eq!(lines_of("lines = 8"), 8);
+    for bad in ["lines = 0", "lines = 9", "lines = -1", "lines = 300"] {
+        assert!(parse_fields(&text(bad)).is_err(), "{bad}");
+    }
+    assert_eq!(parse_fields(&text("lines = 0")), Err(DescriptorError::BadKind { path: "t".into() }));
+}
+
+fn summary_list(summary: &str) -> String {
+    format!(
+        r##"
+field "servers" {{
+  label = "Servers"
+  kind  = "list"
+  add   = "Add"
+  item {{
+    field "name" {{
+      kind  = "text"
+      label = "Name"
+    }}
+    field "host" {{
+      kind  = "text"
+      label = "Host"
+    }}
+    field "port" {{
+      kind    = "int"
+      label   = "Port"
+      min     = 1
+      max     = 65535
+      default = 19132
+    }}
+    field "card" {{
+      kind  = "image"
+      label = "Card"
+    }}
+  }}
+  {summary}
+  default = []
+  apply   = "Live"
+}}
+"##
+    )
+}
+
+#[test]
+fn summary_title_must_name_an_item_field() {
+    let ok = parse_fields(&summary_list(
+        "summary {
+ title = \"name\"
+ detail = \"{host}:{port}\"
+ picture = \"card\"
+}",
+    ))
+    .unwrap();
+    let FieldKind::List { summary, .. } = &ok.settings[0].fields[0].kind else {
+        panic!("not a list");
+    };
+    assert_eq!(
+        summary,
+        &Some(ListSummary { title: "name".into(), detail: Some("{host}:{port}".into()), picture: Some("card".into()) })
+    );
+    let bad = parse_fields(&summary_list(
+        "summary {
+ title = \"nope\"
+}",
+    ));
+    assert_eq!(bad, Err(DescriptorError::BadReference { path: "servers".into(), reference: "nope".into() }));
+    let FieldKind::List { summary, .. } = &parse_fields(&summary_list("")).unwrap().settings[0].fields[0].kind else {
+        panic!("not a list");
+    };
+    assert_eq!(summary, &None);
+}
+
+#[test]
+fn summary_detail_keys_must_name_item_fields() {
+    let bad = parse_fields(&summary_list(
+        "summary {
+ title = \"name\"
+ detail = \"{host}:{nope}\"
+}",
+    ));
+    assert_eq!(bad, Err(DescriptorError::BadReference { path: "servers".into(), reference: "nope".into() }));
+    let open = parse_fields(&summary_list(
+        "summary {
+ title = \"name\"
+ detail = \"{host\"
+}",
+    ));
+    assert!(matches!(open, Err(DescriptorError::BadReference { .. })));
+    let plain = parse_fields(&summary_list(
+        "summary {
+ title = \"name\"
+ detail = \"no keys\"
+}",
+    ));
+    assert!(plain.is_ok());
+}
+
+#[test]
+fn summary_picture_must_name_an_image_item() {
+    let not_image = parse_fields(&summary_list(
+        "summary {
+ title = \"name\"
+ picture = \"host\"
+}",
+    ));
+    assert_eq!(not_image, Err(DescriptorError::BadReference { path: "servers".into(), reference: "host".into() }));
+    let missing = parse_fields(&summary_list(
+        "summary {
+ title = \"name\"
+ picture = \"nope\"
+}",
+    ));
+    assert!(matches!(missing, Err(DescriptorError::BadReference { .. })));
+}
+
+#[test]
+fn items_with_the_same_row_parse_in_order() {
+    let list = SERVERS_FIELDS
+        .replace(
+            "label = \"Name\"",
+            "label = \"Name\"
+      hint = \"shown in the list\"",
+        )
+        .replace(
+            "label   = \"Port\"",
+            "label   = \"Port\"
+      row = \"address\"",
+        )
+        .replace(
+            "label = \"Background\"",
+            "label = \"Background\"
+      lines = 2
+      row = \"address\"",
+        );
+
+    let descriptor = parse_fields(&list).unwrap();
+
+    let FieldKind::List { item, .. } = &descriptor.settings[0].fields[1].kind else {
+        panic!("not a list");
+    };
+    let rows: Vec<_> = item.iter().map(|field| field.row.as_deref()).collect();
+    assert_eq!(rows, [None, Some("address"), Some("address")]);
+    assert_eq!(item[0].hint.as_deref(), Some("shown in the list"));
+    assert_eq!(item[1].hint, None);
+}
+
+#[test]
+fn show_when_equals_must_match_the_target() {
+    let with = |equals: &str| {
+        format!(
+            "{}
+field \"source.url\" {{
+ label = \"URL\"
+ kind = \"text\"
+ show_when = {{ field = \"source.mode\", equals = {equals} }}
+ default = \"\"
+ apply = \"Live\"
+}}
+",
+            mode_field("")
+        )
+    };
+
+    assert!(parse_fields(&with("\"url\"")).is_ok());
+    assert!(matches!(parse_fields(&with("\"nope\"")), Err(DescriptorError::BadReference { .. })));
+    assert!(matches!(parse_fields(&with("true")), Err(DescriptorError::BadReference { .. })));
+    let flag = |equals: &str| {
+        format!(
+            "field \"on\" {{
+ label = \"On\"
+ kind = \"bool\"
+ default = false
+ apply = \"Live\"
+}}
+field \"dep\" {{
+ label = \"Dep\"
+ kind = \"text\"
+ show_when = {{ field = \"on\", equals = {equals} }}
+ default = \"\"
+ apply = \"Live\"
+}}
+"
+        )
+    };
+    assert!(parse_fields(&flag("true")).is_ok());
+    assert!(matches!(parse_fields(&flag("\"yes\"")), Err(DescriptorError::BadReference { .. })));
 }

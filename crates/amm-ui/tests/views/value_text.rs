@@ -47,6 +47,7 @@ fn float_field(min: f64, max: f64, step: f64, unit: Option<&str>) -> SettingFiel
         kind: FieldKind::Float { min, max, step, unit: unit.map(str::to_string) },
         default: hcl::Value::from(min),
         apply: ApplyMode::Live,
+        show_when: None,
     }
 }
 
@@ -75,4 +76,15 @@ fn an_on_off_change_names_the_value_in_words() {
     let note = ValueText::changed_in_game(&toggle, &hcl::Value::from(true));
 
     assert_eq!(note.resolve(&english), "Changed in game to on");
+}
+
+#[test]
+fn value_text_of_a_list_counts_its_records() {
+    let english = Localizer::english();
+    let two = hcl::Value::Array(vec![hcl::Value::Null, hcl::Value::Null]);
+    let one = hcl::Value::Array(vec![hcl::Value::Null]);
+
+    assert_eq!(ValueText::items(&two).resolve(&english), "2 items");
+    assert_eq!(ValueText::items(&one).resolve(&english), "1 item");
+    assert_eq!(ValueText::items(&hcl::Value::Null).resolve(&english), "0 items");
 }

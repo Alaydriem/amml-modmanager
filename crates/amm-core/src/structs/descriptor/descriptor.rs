@@ -66,7 +66,11 @@ impl TryFrom<RawDescriptor> for Descriptor {
             claims,
             keybinds: raw.keybind.into_iter().map(|(action, keybind)| keybind.into_decl(action)).collect(),
             input_passthrough: raw.input_passthrough,
-            settings: raw.section.into_iter().map(|(id, section)| section.into_section(id)).collect(),
+            settings: raw
+                .section
+                .into_iter()
+                .map(|(id, section)| section.into_section(id))
+                .collect::<Result<Vec<_>, String>>()?,
         })
     }
 }

@@ -6,7 +6,7 @@ use amm_ui::views::PanelLayout;
 use amml_ui::font::FontSource;
 use egui::{Pos2, Rect, vec2};
 
-use crate::support::{DEMO, FourMods, MINIMAP_SETTINGS, PanelHarness};
+use crate::support::{DEMO, FourMods, MINIMAP_SETTINGS, PanelHarness, SERVERS};
 
 const WIDTH: u32 = 1920;
 const HEIGHT: u32 = 1080;
@@ -99,4 +99,186 @@ fn changed_in_game_note_shows_the_value() {
     let harness = minimap_general(mods);
 
     assert!(harness.text_rect("Changed in game to 3.00x").is_some(), "no note in {:?}", harness.texts());
+}
+
+fn record(name: &str, port: i64) -> hcl::Value {
+    let mut map = hcl::Map::new();
+    map.insert("name".to_owned(), hcl::Value::from(name));
+    map.insert("port".to_owned(), hcl::Value::from(port));
+    for key in ["host", "tagline", "description", "background", "logo", "card"] {
+        map.insert(key.to_owned(), hcl::Value::from(""));
+    }
+    hcl::Value::Object(map)
+}
+
+// the panel on the General tab of a mod with two server records
+fn servers_general() -> (PanelHarness, amm_core::structs::registry::ModIndex) {
+    let mut mods = FourMods::new(SERVERS);
+    let servers = mods.minimap;
+    let two = hcl::Value::Array(vec![record("First", 19132), record("Second", 25565)]);
+    mods.manager.edit_draft(servers, "servers", two, 0).unwrap_or_else(|error| panic!("the list edits: {error}"));
+    let mut harness = PanelHarness::new(mods, "");
+    harness.controller.on_action(&PanelAction::Select(Some(servers)));
+    harness.controller.on_action(&PanelAction::SelectTab(PanelTab::General));
+    harness.run();
+    (harness, servers)
+}
+
+#[test]
+fn a_list_setting_shows_collapsed_records_and_opens_one_on_a_click() {
+    let (mut harness, _) = servers_general();
+
+    assert_eq!(harness.count("Add server"), 1);
+    assert_eq!(harness.count("First"), 1);
+    assert_eq!(harness.count("Second"), 1);
+    assert_eq!(harness.count("Remove"), 0, "an editor is open in {:?}", harness.texts());
+    let first = harness.text_rect("First").unwrap_or_else(|| panic!("the first record is painted"));
+
+    harness.click(first.center());
+
+    for word in ["Remove", "Name", "Address", "Port", "Tagline", "Description", "Images", "Replace"] {
+        let expected = usize::from(word != "Replace");
+        assert_eq!(harness.count(word), expected, "{word} in {:?}", harness.texts());
+    }
+    // the three image items are empty tiles
+    assert_eq!(harness.count("Choose image"), 3);
+    let second = harness.text_rect("Second").unwrap_or_else(|| panic!("the second record is painted"));
+
+    harness.click(second.center());
+
+    assert_eq!(harness.count("Remove"), 1, "one editor open in {:?}", harness.texts());
+}
+
+// scrolls the General tab's pane to its end, where the footer of a long open record is
+fn scrolled_to_end(harness: &mut PanelHarness) {
+    let over_pane = egui::pos2(1100.0, 600.0);
+    harness.frame(vec![egui::Event::PointerMoved(over_pane)]);
+    harness.frame(vec![egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, -3000.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    for _ in 0..30 {
+        harness.frame(Vec::new());
+    }
+}
+
+#[test]
+fn removing_a_record_edits_the_whole_list() {
+    let (mut harness, servers) = servers_general();
+    let second = harness.text_rect("Second").unwrap_or_else(|| panic!("the second record is painted"));
+    harness.click(second.center());
+    scrolled_to_end(&mut harness);
+    let remove = harness.text_rect("Remove").unwrap_or_else(|| panic!("a Remove button is painted"));
+
+    harness.click(remove.center());
+
+    let left = hcl::Value::Array(vec![record("First", 19132)]);
+    let edit = PanelAction::Edit { mod_index: servers, path: "servers".to_owned(), value: left };
+    assert!(harness.actions.contains(&edit), "no list edit in {:?}", harness.actions);
+}
+
+#[test]
+fn choosing_an_image_asks_the_host_for_a_pick_of_that_record_and_key() {
+    let (mut harness, servers) = servers_general();
+    let first = harness.text_rect("First").unwrap_or_else(|| panic!("the first record is painted"));
+    harness.click(first.center());
+    scrolled_to_end(&mut harness);
+    let choose = harness.text_rect("Choose image").unwrap_or_else(|| panic!("a Choose image button is painted"));
+
+    harness.click(choose.center());
+
+    assert!(
+        harness
+            .pick_requests
+            .iter()
+            .any(|target| target.mod_index == servers && target.record == Some((0, "background".to_owned()))),
+        "no pick in {:?}",
+        harness.pick_requests
+    );
+}
+
+#[test]
+fn deleting_an_image_sets_its_key_to_no_image() {
+    let dir = std::env::temp_dir().join("amm-ui-tests").join("minimap").join("images");
+    std::fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("the images folder: {error}"));
+    image::RgbaImage::from_pixel(32, 18, image::Rgba([90, 60, 200, 255]))
+        .save(dir.join("tile.png"))
+        .unwrap_or_else(|error| panic!("the picture saves: {error}"));
+    let mut mods = FourMods::new(SERVERS);
+    let servers = mods.minimap;
+    let mut with_picture = record("First", 19132);
+    if let hcl::Value::Object(map) = &mut with_picture {
+        map.insert("background".to_owned(), hcl::Value::from("tile.png"));
+    }
+    let list = hcl::Value::Array(vec![with_picture.clone()]);
+    mods.manager.edit_draft(servers, "servers", list, 0).unwrap_or_else(|error| panic!("the list edits: {error}"));
+    let mut harness = PanelHarness::new(mods, "");
+    harness.open(servers, PanelTab::General);
+    let first = harness.text_rect("First").unwrap_or_else(|| panic!("the record is painted"));
+    harness.click(first.center());
+    scrolled_to_end(&mut harness);
+    let replace = harness.text_rect("Replace").unwrap_or_else(|| panic!("a Replace pill is painted"));
+
+    // the delete pill sits right of the Replace pill, a pill gap and half the pill away
+    harness.click(egui::pos2(replace.right() + 10.0 + 6.0 + 12.0, replace.center().y));
+
+    let mut cleared = with_picture;
+    if let hcl::Value::Object(map) = &mut cleared {
+        map.insert("background".to_owned(), hcl::Value::from(""));
+    }
+    let edit =
+        PanelAction::Edit { mod_index: servers, path: "servers".to_owned(), value: hcl::Value::Array(vec![cleared]) };
+    assert!(harness.actions.contains(&edit), "no list edit in {:?}", harness.actions);
+}
+
+// the panel on the General tab of the servers fixture with its source mode set to `mode`
+fn servers_with_mode(mode: &str) -> PanelHarness {
+    let mut mods = FourMods::new(SERVERS);
+    let servers = mods.minimap;
+    mods.manager
+        .edit_draft(servers, "source.mode", hcl::Value::from(mode), 0)
+        .unwrap_or_else(|error| panic!("the mode edits: {error}"));
+    let mut harness = PanelHarness::new(mods, "");
+    harness.open(servers, PanelTab::General);
+    harness
+}
+
+#[test]
+fn a_show_when_field_hides_for_other_values() {
+    let harness = servers_with_mode("list");
+
+    assert!(harness.text_rect("Server list").is_some(), "no mode row in {:?}", harness.texts());
+    assert!(harness.text_rect("Server list URL").is_none(), "the URL field shows in {:?}", harness.texts());
+}
+
+#[test]
+fn a_show_when_field_shows_for_its_value() {
+    let harness = servers_with_mode("url");
+
+    assert!(harness.text_rect("Server list URL").is_some(), "no URL field in {:?}", harness.texts());
+}
+
+#[test]
+fn a_show_when_section_keeps_the_apply_chip_the_changed_marker_and_the_game_note() {
+    let descriptor = SERVERS.replacen("apply   = \"Live\"", "apply   = \"WorldReload\"", 1);
+    let mut mods = FourMods::new(&descriptor);
+    let servers = mods.minimap;
+    mods.manager
+        .edit_draft(servers, "source.mode", hcl::Value::from("url"), 0)
+        .unwrap_or_else(|error| panic!("the mode edits: {error}"));
+    mods.manager
+        .set_setting(servers, "source.mode", "\"list\"", 0)
+        .unwrap_or_else(|error| panic!("the game sets it: {error}"));
+    let mut harness = PanelHarness::new(mods, "");
+    harness.open(servers, PanelTab::General);
+
+    assert!(harness.text_rect("Applies after world reload").is_some(), "no chip in {:?}", harness.texts());
+    assert!(
+        harness.texts().iter().any(|(text, _)| text.starts_with("Changed in game")),
+        "no note in {:?}",
+        harness.texts()
+    );
 }

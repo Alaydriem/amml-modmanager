@@ -82,6 +82,9 @@ impl PanelRuntime {
         let close = self.ctx.data(|data| data.get_temp::<Rect>(HeaderView::close_id()));
         self.close_button = close.map(|rect| Self::pixels(input, rect));
         self.apply_intents();
+        if let Some(edit) = self.controller.finish_image_pick(model) {
+            self.push(&edit);
+        }
         &self.actions
     }
 

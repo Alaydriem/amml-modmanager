@@ -26,6 +26,8 @@ publish = false
 egui = { version = "=0.37.0", default-features = false, features = ["default_fonts"] }
 eframe = { version = "=0.37.0", default-features = false, features = ["default_fonts", "glow"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
+# The native file dialog of the image setting
+rfd = { version = "0.17", default-features = false }
 png = "0.18.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -41,6 +43,7 @@ crossbeam-channel = "0.5.17"
 arc-swap = "1.7"
 bytemuck = { version = "1.25.2", features = ["derive"] }
 tempfile = "3.27.0"
+uuid = { version = "1.18", features = ["v4"] }
 criterion = "0.5"
 # Each crate names the Win32 features it uses (amm-client: the clipboard)
 windows-sys = "0.61.2"

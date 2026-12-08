@@ -1,12 +1,15 @@
 // Writes the manager panel screenshots into a folder, or with --view <n> opens shot n for a look.
 // --locale <code> draws them in that language (en_XA for the pseudo-locale).
+mod full_length;
 mod game_backdrop;
 mod scene;
+mod server_scene;
 mod shot;
 mod shot_runner;
 mod shots_app;
 
 use scene::Scene;
+use server_scene::ServerScene;
 use shot_runner::ShotRunner;
 use shots_app::ShotsApp;
 
@@ -35,6 +38,13 @@ fn main() -> eframe::Result {
             std::process::exit(1);
         }
     };
+    let servers = match ServerScene::new() {
+        Ok(servers) => servers,
+        Err(error) => {
+            eprintln!("could not build the server list scene: {error}");
+            std::process::exit(1);
+        }
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
@@ -45,6 +55,6 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "amm-ui-panel-shots",
         options,
-        Box::new(move |cc| Ok(Box::new(ShotsApp::new(&cc.egui_ctx, scene, runner, first, &locale)))),
+        Box::new(move |cc| Ok(Box::new(ShotsApp::new(&cc.egui_ctx, scene, servers, runner, first, &locale)))),
     )
 }
