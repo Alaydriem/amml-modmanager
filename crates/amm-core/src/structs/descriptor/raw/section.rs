@@ -12,11 +12,9 @@ pub struct RawSection {
 }
 
 impl RawSection {
-    pub fn into_section(self, id: String) -> SettingsSection {
-        SettingsSection {
-            id,
-            title: self.title,
-            fields: self.field.into_iter().map(|(path, field)| field.into_field(path)).collect(),
-        }
+    pub fn into_section(self, id: String) -> Result<SettingsSection, String> {
+        let fields =
+            self.field.into_iter().map(|(path, field)| field.into_field(path)).collect::<Result<Vec<_>, String>>()?;
+        Ok(SettingsSection { id, title: self.title, fields })
     }
 }

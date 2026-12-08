@@ -49,7 +49,7 @@ impl ModDetailView {
         ui.add_space(Self::CONTENT_TOP);
         let area = ScrollArea::vertical().id_salt(AmmId::Pane(index, tab)).auto_shrink([false, false]);
         ScrollBar::show(ui, area, false, |ui| match tab {
-            PanelTab::General => GeneralTab::show(ui, model, registered, out),
+            PanelTab::General => GeneralTab::show(ui, model, registered, controller.image_refusal(), out),
             PanelTab::Keybinds => KeybindsTab::show(ui, model, controller, registered, out),
             PanelTab::Capabilities => CapabilitiesTab::show(ui, model, registered),
         });

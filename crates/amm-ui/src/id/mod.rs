@@ -28,6 +28,14 @@ pub enum AmmId {
     Toasts,
     /// The control of the setting field at this position on a mod's General tab.
     Setting(usize),
+    /// The thumbnails of the image settings, kept in the temp data of the context.
+    ImageTextures,
+    /// The open record of each list setting, kept in the temp data of the context.
+    ListOpen,
+    /// The text being typed into a number input, kept in the temp data while the input has the focus.
+    TypedNumber,
+    /// The input of one field of a list record, by position of the list setting and of the record's field.
+    Record(usize, usize, usize),
     /// Where the header drew the panel's close button, kept in the temp data for the host.
     CloseButton,
 }
@@ -42,6 +50,11 @@ impl Hash for AmmId {
                 tab.hash(state);
             }
             Self::Resolution(position) | Self::Setting(position) => position.hash(state),
+            Self::Record(list, record, field) => {
+                list.hash(state);
+                record.hash(state);
+                field.hash(state);
+            }
             _ => {}
         }
     }

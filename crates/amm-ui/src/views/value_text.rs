@@ -35,7 +35,7 @@ impl ValueText {
                 Some(number) => number.to_string(),
                 None => value.to_string(),
             },
-            FieldKind::Enum { options } => options
+            FieldKind::Enum { options, .. } => options
                 .iter()
                 .find(|option| option.value == *value)
                 .map_or_else(|| value.to_string(), |o| o.label.clone()),
@@ -43,11 +43,22 @@ impl ValueText {
                 Some([r, g, b, a]) => format!("#{r:02X}{g:02X}{b:02X}{a:02X}"),
                 None => value.to_string(),
             },
-            FieldKind::Bool | FieldKind::Chord => match value.as_str() {
-                Some(text) => text.to_string(),
-                None => value.to_string(),
-            },
+            FieldKind::Bool | FieldKind::Chord | FieldKind::Text { .. } | FieldKind::Image | FieldKind::List { .. } => {
+                match value.as_str() {
+                    Some(text) => text.to_string(),
+                    None => value.to_string(),
+                }
+            }
         }
+    }
+
+    /// "{count} items" for the records of a list value; any other value counts none.
+    pub fn items(value: &hcl::Value) -> Text {
+        let count = match value {
+            hcl::Value::Array(records) => records.len(),
+            _ => 0,
+        };
+        Text::plural(AmmMessage::ItemCount, u64::try_from(count).unwrap_or(u64::MAX), Args::new())
     }
 
     /// A float with as many decimals as `step` has, then the unit, joined as `unit` says.

@@ -1,6 +1,7 @@
 use amm_ui::model::{PanelAction, PanelController, PanelPage, PanelTab, RebindTarget};
 
 use crate::scene::Scene;
+use crate::server_scene::ServerScene;
 
 // One screenshot: its file name, the panel state it shows and the time its toasts are drawn at
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -15,10 +16,13 @@ pub enum Shot {
     ManagerSettings,
     MenuButton,
     MenuToast,
+    ServerList,
+    ServerFull,
+    ServerUrl,
 }
 
 impl Shot {
-    pub const ALL: [Shot; 10] = [
+    pub const ALL: [Shot; 13] = [
         Shot::ModList,
         Shot::General,
         Shot::Keybinds,
@@ -29,6 +33,9 @@ impl Shot {
         Shot::ManagerSettings,
         Shot::MenuButton,
         Shot::MenuToast,
+        Shot::ServerList,
+        Shot::ServerFull,
+        Shot::ServerUrl,
     ];
 
     pub fn file_name(self) -> &'static str {
@@ -43,6 +50,9 @@ impl Shot {
             Shot::ManagerSettings => "08-manager-settings.png",
             Shot::MenuButton => "09-menu-button.png",
             Shot::MenuToast => "10-menu-button-toast.png",
+            Shot::ServerList => "11-general-list.png",
+            Shot::ServerFull => "11b-general-list-full.png",
+            Shot::ServerUrl => "11c-general-list-url.png",
         }
     }
 
@@ -56,11 +66,22 @@ impl Shot {
         matches!(self, Shot::MenuButton | Shot::MenuToast)
     }
 
-    pub fn controller(self, scene: &Scene) -> PanelController {
+    // the window the shot is drawn in; the list of records needs more height than the other pages, and the full
+    // length shot shows the whole page of the mod unclipped
+    pub fn window_size(self) -> [f32; 2] {
+        match self {
+            Shot::ServerList | Shot::ServerUrl => [1920.0, 1080.0],
+            Shot::ServerFull => [1554.0, 1700.0],
+            _ => [1280.0, 800.0],
+        }
+    }
+
+    pub fn controller(self, scene: &Scene, servers: &ServerScene) -> PanelController {
         let mut controller = PanelController::new();
         let (page, tab) = match self {
             Shot::ModList => (Some(scene.freecam), PanelTab::General),
             Shot::General | Shot::Toast => (Some(scene.minimap), PanelTab::General),
+            Shot::ServerList | Shot::ServerFull | Shot::ServerUrl => (Some(servers.servers), PanelTab::General),
             Shot::Keybinds => (Some(scene.freecam), PanelTab::Keybinds),
             Shot::Capabilities => (Some(scene.freecam), PanelTab::Capabilities),
             Shot::Conflicts | Shot::AllKeybinds | Shot::ManagerSettings | Shot::MenuButton | Shot::MenuToast => {

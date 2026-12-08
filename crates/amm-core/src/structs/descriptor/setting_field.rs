@@ -1,4 +1,4 @@
-use crate::structs::descriptor::{ApplyMode, FieldKind};
+use crate::structs::descriptor::{ApplyMode, FieldKind, ShowWhen};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingField {
@@ -8,4 +8,5 @@ pub struct SettingField {
     pub kind: FieldKind,
     pub default: hcl::Value,
     pub apply: ApplyMode,
+    pub show_when: Option<ShowWhen>,
 }

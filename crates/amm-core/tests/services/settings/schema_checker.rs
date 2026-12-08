@@ -1,9 +1,19 @@
 use amm_core::services::settings::{ColorCodec, SchemaChecker};
-use amm_core::structs::descriptor::{ApplyMode, ColorEncoding, EnumOption, FieldKind, SettingField, SettingsSection};
+use amm_core::structs::descriptor::{
+    ApplyMode, ColorEncoding, EnumOption, FieldKind, ListItemField, SettingField, SettingsSection, TextFormat,
+};
 use amm_core::structs::settings::{ConfigWarning, HclDocument};
 
 fn field(path: &str, kind: FieldKind, default: hcl::Value) -> SettingField {
-    SettingField { path: path.into(), label: "L".into(), help: String::new(), kind, default, apply: ApplyMode::Live }
+    SettingField {
+        path: path.into(),
+        label: "L".into(),
+        help: String::new(),
+        kind,
+        default,
+        apply: ApplyMode::Live,
+        show_when: None,
+    }
 }
 
 fn section(fields: Vec<SettingField>) -> Vec<SettingsSection> {
@@ -100,7 +110,7 @@ fn enum_value_not_in_options_takes_the_default() {
         EnumOption { value: hcl::Value::from("flat"), label: "Flat".into() },
         EnumOption { value: hcl::Value::from("gradient"), label: "Gradient".into() },
     ];
-    let style = field("style", FieldKind::Enum { options }, hcl::Value::from("flat"));
+    let style = field("style", FieldKind::Enum { options, style: Default::default() }, hcl::Value::from("flat"));
     let document = HclDocument::new("style = \"neon\"\n").unwrap();
 
     let checked = SchemaChecker::check(&section(vec![style.clone()]), document);
@@ -198,4 +208,121 @@ fn an_attribute_where_the_schema_needs_a_block_is_replaced_by_a_block_with_defau
     assert!(checked.document.text().starts_with("# the map\nmini_map {"));
     assert!(again.warnings.is_empty());
     assert!(!again.changed());
+}
+
+fn text(format: Option<TextFormat>) -> SettingField {
+    field("source.url", FieldKind::Text { placeholder: None, format, lines: 1 }, hcl::Value::from(""))
+}
+
+fn image() -> SettingField {
+    field("card.logo", FieldKind::Image, hcl::Value::from(""))
+}
+
+fn servers() -> SettingField {
+    let item = |name: &str, kind: FieldKind, default: hcl::Value| ListItemField {
+        name: name.into(),
+        label: name.into(),
+        kind,
+        default,
+        hint: None,
+        row: None,
+    };
+    let kind = FieldKind::List {
+        summary: None,
+        add: "Add server".into(),
+        item: vec![
+            item("name", FieldKind::Text { placeholder: None, format: None, lines: 1 }, hcl::Value::from("")),
+            item("port", FieldKind::Int { min: 1, max: 65535, step: 1 }, hcl::Value::from(19132)),
+            item("logo", FieldKind::Image, hcl::Value::from("")),
+        ],
+    };
+    field("servers", kind, hcl::Value::Array(Vec::new()))
+}
+
+#[test]
+fn a_url_text_must_be_http_or_https() {
+    let url = text(Some(TextFormat::Url));
+
+    assert!(SchemaChecker::check_value(&url, &hcl::Value::from("https://example.com/list")).is_ok());
+    assert!(SchemaChecker::check_value(&url, &hcl::Value::from("http://127.0.0.1:8080")).is_ok());
+    assert!(SchemaChecker::check_value(&url, &hcl::Value::from("")).is_ok());
+    for bad in ["ftp://example.com", "example.com", "https://", "https://a b"] {
+        assert_eq!(
+            SchemaChecker::check_value(&url, &hcl::Value::from(bad)),
+            Err(ConfigWarning::Defaulted { path: "source.url".into() }),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn a_text_must_be_a_string() {
+    let plain = text(None);
+
+    assert!(SchemaChecker::check_value(&plain, &hcl::Value::from("anything at all")).is_ok());
+    assert_eq!(
+        SchemaChecker::check_value(&plain, &hcl::Value::from(5)),
+        Err(ConfigWarning::Defaulted { path: "source.url".into() })
+    );
+}
+
+#[test]
+fn a_list_keeps_valid_records_and_fills_missing_item_keys() {
+    let document = HclDocument::new(
+        "servers = [\n  { name = \"A\", port = 25565, logo = \"a.png\" },\n  { name = \"B\", logo = \"\" },\n  \"junk\",\n  { name = \"C\", port = 99999, logo = \"../x.png\" },\n]\n",
+    )
+    .unwrap();
+
+    let checked = SchemaChecker::check(&section(vec![servers()]), document);
+
+    assert_eq!(
+        checked.warnings,
+        vec![
+            ConfigWarning::Defaulted { path: "servers[1].port".into() },
+            ConfigWarning::Defaulted { path: "servers[2]".into() },
+            ConfigWarning::Clamped { path: "servers[3].port".into() },
+            ConfigWarning::Defaulted { path: "servers[3].logo".into() },
+        ]
+    );
+    let records = checked.document.get("servers").unwrap();
+    let records = records.as_array().unwrap();
+    assert_eq!(records.len(), 3);
+    let port = |index: usize| records[index].as_object().unwrap().get("port").cloned();
+    assert_eq!(port(0), Some(hcl::Value::from(25565)));
+    assert_eq!(port(1), Some(hcl::Value::from(19132)));
+    assert_eq!(port(2), Some(hcl::Value::from(65535)));
+    let logo = |index: usize| records[index].as_object().unwrap().get("logo").cloned();
+    assert_eq!(logo(2), Some(hcl::Value::from("")));
+    let again = SchemaChecker::check(&section(vec![servers()]), checked.document.clone());
+    assert!(!again.changed());
+}
+
+#[test]
+fn a_list_that_is_not_an_array_takes_the_default() {
+    let document = HclDocument::new("servers = \"none\"\n").unwrap();
+
+    let checked = SchemaChecker::check(&section(vec![servers()]), document);
+
+    assert_eq!(checked.warnings, vec![ConfigWarning::Defaulted { path: "servers".into() }]);
+    assert_eq!(checked.document.get("servers"), Some(hcl::Value::Array(Vec::new())));
+}
+
+#[test]
+fn an_image_value_is_a_bare_file_name() {
+    let logo = image();
+
+    for good in ["a.png", "", "0f8e.jpg"] {
+        assert!(SchemaChecker::check_value(&logo, &hcl::Value::from(good)).is_ok(), "{good}");
+    }
+    for bad in ["../a.png", "..", "a/b.png", "a\\b.png", "C:/x.png", "C:x.png", "."] {
+        assert_eq!(
+            SchemaChecker::check_value(&logo, &hcl::Value::from(bad)),
+            Err(ConfigWarning::Defaulted { path: "card.logo".into() }),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        SchemaChecker::check_value(&logo, &hcl::Value::from(3)),
+        Err(ConfigWarning::Defaulted { path: "card.logo".into() })
+    );
 }

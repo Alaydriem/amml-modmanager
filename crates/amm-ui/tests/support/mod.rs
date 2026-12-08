@@ -16,6 +16,7 @@ pub const LEVELS: &str = include_str!("../../../amm-core/fixtures/four_mods/leve
 pub const DEJAVU: &str = include_str!("../../../amm-core/fixtures/four_mods/dejavu.hcl");
 pub const DEMO: &str = include_str!("demo_descriptor.hcl");
 pub const MINIMAP_SETTINGS: &str = include_str!("../../fixtures/minimap_settings.hcl");
+pub const SERVERS: &str = include_str!("../../fixtures/servers_settings.hcl");
 
 // The four fixture mods in registration order: minimap, freecam, levels, dejavu. The first slot takes the
 // descriptor given, which need not be the minimap.

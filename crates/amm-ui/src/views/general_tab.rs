@@ -1,7 +1,11 @@
 use amm_core::services::settings::ColorCodec;
-use amm_core::structs::descriptor::{ApplyMode, ColorEncoding, EnumOption, FieldKind, SettingField, SettingsSection};
+use std::path::Path;
+
+use amm_core::structs::descriptor::{
+    ApplyMode, ColorEncoding, EnumOption, EnumStyle, FieldKind, SettingField, SettingsSection,
+};
 use amm_core::structs::registry::{ModIndex, RegisteredMod};
-use amml_i18n::text::{Args, Text, UserText};
+use amml_i18n::text::{Text, UserText};
 use amml_ui::icon::Icon;
 use amml_ui::tokens::{SpacingToken, spacing};
 use amml_ui::widget::{
@@ -10,8 +14,8 @@ use amml_ui::widget::{
 };
 use egui::{Id, Response, Sense, Ui, Vec2};
 
-use crate::model::{PanelAction, PanelIntent, PanelModel};
-use crate::views::ValueText;
+use crate::model::{ImageTarget, PanelAction, PanelIntent, PanelModel};
+use crate::views::{CardDecor, FieldCard, ImageFieldView, ListFieldView, SegmentedChoice, ValueControl, ValueText};
 use crate::{AmmId, AmmMessage};
 
 /// The General tab: every schema section with its non-chord fields as a section card, each field a
@@ -22,12 +26,16 @@ pub struct GeneralTab;
 impl GeneralTab {
     /// Paper: Mod manager screen 02, a slider's width.
     const SLIDER_WIDTH: f32 = 250.0;
-    /// Paper: Mod manager screen 02, the number field's width beside a slider.
-    const FIELD_WIDTH: f32 = 104.0;
     /// Paper: Mod manager screen 02, a dropdown's width.
     const CHOICE_WIDTH: f32 = 250.0;
 
-    pub fn show(ui: &mut Ui, model: &PanelModel, registered: &RegisteredMod, out: &mut Vec<PanelIntent>) {
+    pub fn show(
+        ui: &mut Ui,
+        model: &PanelModel,
+        registered: &RegisteredMod,
+        refusal: Option<AmmMessage>,
+        out: &mut Vec<PanelIntent>,
+    ) {
         let sections: Vec<&SettingsSection> =
             registered.descriptor.settings.iter().filter(|section| Self::fields(section).next().is_some()).collect();
         if sections.is_empty() {
@@ -36,23 +44,128 @@ impl GeneralTab {
             return;
         }
         ui.spacing_mut().item_spacing.y = 0.0;
+        if let Some(message) = refusal {
+            Banner::new(BannerTone::Danger, Text::message(message)).show(ui);
+            ui.add_space(<spacing::L as SpacingToken>::VALUE);
+        }
         let mut position = 0;
         for (number, section) in sections.iter().enumerate() {
             if number > 0 {
                 ui.add_space(<spacing::L as SpacingToken>::VALUE);
             }
             let title = Text::user(UserText::from_model(section.title.clone()));
-            SectionCard::new(title).show(ui, |rows| {
-                for field in Self::fields(section) {
-                    let id = Id::unique(AmmId::Setting(position)).with(registered.index);
+            // a hidden field keeps its position, so the ids of the others do not move when it shows
+            let numbered: Vec<(usize, &SettingField)> = Self::fields(section)
+                .map(|field| {
                     position += 1;
-                    if let Some(value) = Self::row(rows, model, registered.index, field, id) {
-                        let path = field.path.clone();
-                        out.push(PanelIntent::Action(PanelAction::Edit { mod_index: registered.index, path, value }));
+                    (position - 1, field)
+                })
+                .collect();
+            let stacked = numbered.iter().any(|(_, field)| field.show_when.is_some());
+            let (lists, plain): (Vec<_>, Vec<_>) = numbered
+                .into_iter()
+                .filter(|(_, field)| Self::shown(model, registered, field))
+                .partition(|(_, field)| matches!(field.kind, FieldKind::List { .. }));
+            if !plain.is_empty() && stacked {
+                FieldCard::show(ui, title, |card| {
+                    for (at, field) in plain {
+                        let id = Self::field_id(registered.index, at);
+                        if let Some(value) = Self::card_row(card, model, registered.index, field, id, out) {
+                            let path = field.path.clone();
+                            out.push(PanelIntent::Action(PanelAction::Edit {
+                                mod_index: registered.index,
+                                path,
+                                value,
+                            }));
+                        }
                     }
+                });
+            } else if !plain.is_empty() {
+                SectionCard::new(title).show(ui, |rows| {
+                    for (at, field) in plain {
+                        let id = Self::field_id(registered.index, at);
+                        if let Some(value) = Self::row(rows, model, registered.index, field, id, out) {
+                            let path = field.path.clone();
+                            out.push(PanelIntent::Action(PanelAction::Edit {
+                                mod_index: registered.index,
+                                path,
+                                value,
+                            }));
+                        }
+                    }
+                });
+            }
+            for (at, field) in lists {
+                if let FieldKind::List { add, item, summary } = &field.kind {
+                    let id = Self::field_id(registered.index, at);
+                    let list = (field, add.as_str(), item.as_slice(), summary.as_ref());
+                    ListFieldView::show(ui, (model, registered.index), list, id, out);
                 }
+            }
+        }
+    }
+
+    /// The id of the field at `position` among the fields of a mod's General tab.
+    pub fn field_id(index: ModIndex, position: usize) -> Id {
+        Id::unique(AmmId::Setting(position)).with(index)
+    }
+
+    // false while the field's `show_when` names a field that holds another value
+    fn shown(model: &PanelModel, registered: &RegisteredMod, field: &SettingField) -> bool {
+        let Some(rule) = &field.show_when else {
+            return true;
+        };
+        let target = registered
+            .descriptor
+            .settings
+            .iter()
+            .flat_map(|section| &section.fields)
+            .find(|other| other.path == rule.field);
+        target.is_some_and(|target| model.field_value(registered.index, target) == rule.equals)
+    }
+
+    // one field as a row of a `FieldCard`; a field with `show_when` is a stacked field. Returns the new value when
+    // the operator changed it
+    fn card_row(
+        card: &mut FieldCard<'_>,
+        model: &PanelModel,
+        index: ModIndex,
+        field: &SettingField,
+        id: Id,
+        out: &mut Vec<PanelIntent>,
+    ) -> Option<hcl::Value> {
+        let value = model.field_value(index, field);
+        let mut edit = None;
+        let mut pick = false;
+        let config_dir = model.config_dir(index);
+        let label = Text::user(UserText::from_model(field.label.clone()));
+        let help = (!field.help.is_empty()).then(|| Text::user(UserText::from_model(field.help.clone())));
+        let draft = model.draft(index);
+        let decor = CardDecor {
+            changed: draft.is_some_and(|draft| draft.is_edited(&field.path)),
+            chip: Self::apply_chip(field.apply),
+            note: draft
+                .and_then(|draft| draft.game_change_note(&field.path))
+                .map(|written| ValueText::changed_in_game(field, written)),
+        };
+        if field.show_when.is_some() {
+            card.stacked((&label, help.as_ref()), decor, |ui, width| match &field.kind {
+                FieldKind::Text { placeholder, lines, .. } => {
+                    ValueControl::form_text(ui, id, (placeholder.as_deref(), *lines), &value, (width, &mut edit))
+                }
+                kind => Self::control(ui, id, kind, &value, (&mut edit, &mut pick, config_dir)),
+            });
+        } else {
+            card.row((&label, help.as_ref()), decor, |ui| match &field.kind {
+                FieldKind::Bool => ValueControl::toggle(ui, &value, &mut edit),
+                kind => Self::control(ui, id, kind, &value, (&mut edit, &mut pick, config_dir)),
             });
         }
+        if pick {
+            let target = ImageTarget { mod_index: index, path: field.path.clone(), record: None };
+            out.push(PanelIntent::Action(PanelAction::PickImage(target)));
+        }
+        edit
     }
 
     fn fields(section: &SettingsSection) -> impl Iterator<Item = &SettingField> {
@@ -66,14 +179,19 @@ impl GeneralTab {
         index: ModIndex,
         field: &SettingField,
         id: Id,
+        out: &mut Vec<PanelIntent>,
     ) -> Option<hcl::Value> {
         let draft = model.draft(index);
         let value = model.field_value(index, field);
         let mut on = value.as_bool().unwrap_or(false);
         let mut edit = None;
+        let mut pick = false;
+        let config_dir = model.config_dir(index);
         let control = match &field.kind {
             FieldKind::Bool => SettingControl::Toggle(&mut on),
-            kind => SettingControl::Other(Box::new(|ui, _| Self::control(ui, id, kind, &value, &mut edit))),
+            kind => SettingControl::Other(Box::new(|ui, _| {
+                Self::control(ui, id, kind, &value, (&mut edit, &mut pick, config_dir))
+            })),
         };
         let mut row = SettingRow::new(Text::user(UserText::from_model(field.label.clone())), control)
             .changed(draft.is_some_and(|draft| draft.is_edited(&field.path)));
@@ -87,6 +205,10 @@ impl GeneralTab {
             row = row.note(ValueText::changed_in_game(field, written));
         }
         let response = rows.row(row);
+        if pick {
+            let target = ImageTarget { mod_index: index, path: field.path.clone(), record: None };
+            out.push(PanelIntent::Action(PanelAction::PickImage(target)));
+        }
         if matches!(field.kind, FieldKind::Bool) && response.changed() {
             return Some(hcl::Value::from(on));
         }
@@ -94,7 +216,13 @@ impl GeneralTab {
     }
 
     // the control of a field that is not on/off, laid right to left; `edit` gets a changed value
-    fn control(ui: &mut Ui, id: Id, kind: &FieldKind, value: &hcl::Value, edit: &mut Option<hcl::Value>) -> Response {
+    fn control(
+        ui: &mut Ui,
+        id: Id,
+        kind: &FieldKind,
+        value: &hcl::Value,
+        (edit, pick, config_dir): (&mut Option<hcl::Value>, &mut bool, Option<&Path>),
+    ) -> Response {
         match kind {
             FieldKind::Int { min, max, step } => {
                 let (low, high) = (*min as f64, *max as f64);
@@ -116,9 +244,20 @@ impl GeneralTab {
                 }
                 response
             }
-            FieldKind::Enum { options } => Self::choice(ui, id, options, value, edit),
+            FieldKind::Enum { options, style: EnumStyle::Segmented } => {
+                SegmentedChoice::show(ui, id, options, value, edit)
+            }
+            FieldKind::Enum { options, style: EnumStyle::Dropdown } => Self::choice(ui, id, options, value, edit),
             FieldKind::Color { alpha, encoding } => Self::colour(ui, id, (*alpha, *encoding), value, edit),
-            FieldKind::Bool | FieldKind::Chord => ui.allocate_response(Vec2::ZERO, Sense::hover()),
+            FieldKind::Text { placeholder, .. } => ValueControl::text(ui, id, placeholder.as_deref(), value, edit),
+            FieldKind::Image => {
+                let (response, clicked) = ImageFieldView::show(ui, config_dir, value.as_str().unwrap_or_default());
+                *pick = clicked;
+                response
+            }
+            FieldKind::Bool | FieldKind::Chord | FieldKind::List { .. } => {
+                ui.allocate_response(Vec2::ZERO, Sense::hover())
+            }
         }
     }
 
@@ -130,13 +269,7 @@ impl GeneralTab {
         number: &mut f64,
         look: impl FnOnce(DragField) -> DragField,
     ) -> Response {
-        let reason = Text::format(
-            AmmMessage::ValueRange,
-            Args::new()
-                .user("min", UserText::from_model(min.to_string()))
-                .user("max", UserText::from_model(max.to_string())),
-        );
-        let field = look(DragField::new(id, number).step(step).range(min..=max, reason)).show(ui, Self::FIELD_WIDTH);
+        let field = ValueControl::drag(ui, id, (min, max, step), number, look);
         let slider = Slider::new(number, min..=max).step(step).show(ui, Self::SLIDER_WIDTH);
         field | slider
     }

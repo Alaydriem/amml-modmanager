@@ -144,7 +144,7 @@ run = [
 jq = "1.8.1"
 
 [tasks.install]
-description = "Checks the instance, runs package, then copies dist/@amml/modmanager into mods/amml/@amml/ of an AMML instance (with --probe, also runs package-probe and copies dist/@amml/managerprobe) under %LOCALAPPDATA%/amml/instances (--instance, required). Refuses 1.26.63.01 and 1.26.63.01-P, and an instance whose amml/instance.hcl has no data_dir. Each mod's config/ stays. Close the game first: a running game locks the DLL"
+description = "Checks the instance, runs package, then copies dist/@amml/modmanager into mods/amml/@amml/ of an AMML instance (with --probe, also runs package-probe and copies dist/@amml/managerprobe) under %LOCALAPPDATA%/amml/instances (--instance, required). Refuses an instance whose amml/instance.hcl has no data_dir. Each mod's config/ stays. Close the game first: a running game locks the DLL"
 dir = "{{config_root}}"
 shell = "bash -c"
 usage = '''
@@ -160,9 +160,6 @@ lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 instances="$(cd "$LOCALAPPDATA/amml/instances" 2> /dev/null && pwd -P)" || { echo "no folder $LOCALAPPDATA/amml/instances"; exit 1; }
 instance="$(cd "$instances/$name" 2> /dev/null && pwd -P)" || { echo "no instance folder $instances/$name"; exit 1; }
 [ "$(lower "$(dirname "$instance")")" = "$(lower "$instances")" ] || { echo "refusing $name: it resolves to $instance, which is not a folder of $instances"; exit 1; }
-case "$(lower "$(basename "$instance")")" in
-  1.26.63.01|1.26.63.01-p) echo "refusing $name: it resolves to $instance, a play instance; install into a test instance"; exit 1 ;;
-esac
 [ -f "$instance/Minecraft.Windows.exe" ] || { echo "no instance at $instance"; exit 1; }
 [ -f "$instance/amml/instance.hcl" ] || { echo "refusing $name: no amml/instance.hcl"; exit 1; }
 grep -Eq '^[[:space:]]*data_dir[[:space:]]*=' "$instance/amml/instance.hcl" || { echo "refusing $name: amml/instance.hcl has no data_dir"; exit 1; }

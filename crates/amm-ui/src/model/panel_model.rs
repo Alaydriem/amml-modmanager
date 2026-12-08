@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use amm_core::config::ManagerConfig;
 use amm_core::services::manager::ManagerService;
 use amm_core::services::settings::ChordText;
@@ -85,6 +87,11 @@ impl<'a> PanelModel<'a> {
     /// around it are dropped, as `LocaleSetting::from_code` drops them.
     pub fn language(&self) -> &'a str {
         self.manager.locale().trim()
+    }
+
+    /// The folder of the mod's config file, where its `images` folder is.
+    pub fn config_dir(&self, index: ModIndex) -> Option<&'a Path> {
+        self.manager.config_dir(index)
     }
 
     /// The icon the mod in `index` set, if any.

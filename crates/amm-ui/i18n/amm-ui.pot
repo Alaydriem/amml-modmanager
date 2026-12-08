@@ -135,6 +135,69 @@ msgstr ""
 msgid "This mod has only keybinds. Change them on the Keybinds tab."
 msgstr ""
 
+#. How many records a list setting holds, such as a server list
+#, python-brace-format
+msgid "{count} item"
+msgid_plural "{count} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. The button under a list setting's records when the mod names no label for it
+msgid "Add"
+msgstr ""
+
+#. Button on a record of a list setting: deletes the record
+msgid "Remove"
+msgstr ""
+
+#. Button on a record of a list setting: moves it one place earlier
+msgid "Move up"
+msgstr ""
+
+#. Button on a record of a list setting: moves it one place later
+msgid "Move down"
+msgstr ""
+
+#. Button beside an image setting: opens a file dialog for a PNG or JPEG
+msgid "Choose image"
+msgstr ""
+
+#. Shown in place of the picture while an image setting holds no image
+msgid "No image"
+msgstr ""
+
+#. The heading over the row of image tiles in an open record of a list setting
+msgid "Images"
+msgstr ""
+
+#. The caption right of the Images heading: the file types and the size limit
+msgid "PNG or JPG, up to 8 MB"
+msgstr ""
+
+#. Button on an image tile that holds an image: opens a file dialog to choose another
+msgid "Replace"
+msgstr ""
+
+#. The title of a collapsed record of a list setting while its title field is empty
+msgid "New item"
+msgstr ""
+
+#. A banner on the General tab after the person chose an image that was refused
+msgid "That file is not a PNG or JPEG image."
+msgstr ""
+
+#. A banner on the General tab after the person chose an image that was refused
+msgid "That image is too large. Choose one under 8 MB."
+msgstr ""
+
+#. A banner on the General tab after the person chose an image that was refused
+msgid "That image file could not be read."
+msgstr ""
+
+#. A banner on the General tab after the person chose an image that was refused
+msgid "That image could not be saved in the mod's folder."
+msgstr ""
+
 msgid "Applies after world reload"
 msgstr ""
 

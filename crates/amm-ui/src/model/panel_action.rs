@@ -3,7 +3,7 @@ use amm_core::structs::descriptor::Chord;
 use amm_core::structs::menu::MenuEntryId;
 use amm_core::structs::registry::ModIndex;
 
-use crate::model::PanelTab;
+use crate::model::{ImageTarget, PanelTab};
 
 /// What the operator asked for in the panel. The host applies each action to the manager.
 /// `Select(None)` shows the Conflicts page. `Rebind` names the keybind by its position in the
@@ -33,6 +33,8 @@ pub enum PanelAction {
         owner: ModIndex,
         id: MenuEntryId,
     },
+    /// The person asked to choose an image for a setting; the panel opens the file dialog and later gives an `Edit`.
+    PickImage(ImageTarget),
     /// The person picked a language on the Manager settings page: a language code, empty for English.
     SetLanguage(String),
 }
