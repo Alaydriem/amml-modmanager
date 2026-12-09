@@ -8,7 +8,7 @@ use amml_i18n::localize::Localizer;
 use amml_ui::font::FontSource;
 use amml_ui::text::UiLocale;
 use amml_ui::theme::Theme;
-use egui::{Context, RawInput, Rect};
+use egui::{Context, Event, OutputCommand, PlatformOutput, RawInput, Rect};
 
 use crate::model::{PanelAction, PanelController, PanelIntent, PanelModel};
 use crate::runtime::{IconTextures, PanelLocale};
@@ -34,6 +34,14 @@ pub struct PanelRuntime {
     menu_button: Option<[f32; 4]>,
     // the panel's close button rect in physical pixels from the last pass that drew the panel
     close_button: Option<[f32; 4]>,
+    // a text field had keyboard focus at the end of the last pass
+    text_focused: bool,
+    // clipboard text the host read for a Ctrl+V, given to the focused field in the next pass
+    pasted: Option<String>,
+    // a Ctrl+V reached a focused field and the host has not read the clipboard for it yet
+    paste_wanted: bool,
+    // the last text a Ctrl+C or Ctrl+X copied that the host has not put on the clipboard yet
+    copied: Option<String>,
 }
 
 impl PanelRuntime {
@@ -54,6 +62,10 @@ impl PanelRuntime {
             actions: Vec::new(),
             menu_button: None,
             close_button: None,
+            text_focused: false,
+            pasted: None,
+            paste_wanted: false,
+            copied: None,
         }
     }
 
@@ -66,6 +78,7 @@ impl PanelRuntime {
         let filtered = FrameInputData { events: &self.events, ..*input };
         let mut raw = RawInput::default();
         self.builder.build(&filtered, &mut raw);
+        self.paste_into(&mut raw);
         self.icons.sync(&self.ctx, model);
         let controller = &self.controller;
         let icons = &self.icons;
@@ -74,6 +87,8 @@ impl PanelRuntime {
         self.ctx.data_mut(|data| data.remove::<Rect>(HeaderView::close_id()));
         let mut output = self.ctx.run_ui(raw, |ui| corner = PanelLayout::show(ui, model, controller, icons, intents));
         let ppp = output.pixels_per_point;
+        self.text_focused = self.ctx.text_edit_focused();
+        self.take_copy(&mut output.platform_output);
         let primitives = self.ctx.tessellate(std::mem::take(&mut output.shapes), ppp);
         let textures = self.ctx.tex_manager();
         MeshFlattener::flatten(&primitives, &output.textures_delta, &textures.read(), ppp, out);
@@ -99,10 +114,28 @@ impl PanelRuntime {
         self.close_button
     }
 
+    /// True once after a pass where Ctrl+V reached a focused text field. egui has no clipboard of its own, so the
+    /// host then reads the clipboard and gives the text back with `paste`.
+    pub fn take_paste_request(&mut self) -> bool {
+        std::mem::replace(&mut self.paste_wanted, false)
+    }
+
+    /// Clipboard text for the field that asked with Ctrl+V. The next pass gives it to that field; when no field has
+    /// focus by then, the text is dropped.
+    pub fn paste(&mut self, text: String) {
+        self.pasted = Some(text);
+    }
+
+    /// The text the last Ctrl+C or Ctrl+X copied, once, for the host to put on the clipboard.
+    pub fn take_copied(&mut self) -> Option<String> {
+        self.copied.take()
+    }
+
     /// The device dropped every texture: the next pass sends the full font atlas again.
     pub fn textures_lost(&mut self) {
         self.ctx = Self::context(self.fonts, &self.localizer);
         self.icons.clear();
+        self.text_focused = false;
     }
 
     /// The person picked another language: the next pass draws in it.
@@ -157,6 +190,27 @@ impl PanelRuntime {
                 continue;
             }
             self.events.push(*event);
+        }
+    }
+
+    // Gives pasted text to the field that had focus in the last pass, and notes a Ctrl+V that reached one.
+    fn paste_into(&mut self, raw: &mut RawInput) {
+        let asked = self.builder.take_paste_request();
+        let pasted = self.pasted.take();
+        if !self.text_focused {
+            return;
+        }
+        if let Some(text) = pasted {
+            raw.events.push(Event::Paste(text));
+        }
+        self.paste_wanted |= asked;
+    }
+
+    fn take_copy(&mut self, output: &mut PlatformOutput) {
+        for command in output.commands.drain(..) {
+            if let OutputCommand::CopyText(text) = command {
+                self.copied = Some(text);
+            }
         }
     }
 

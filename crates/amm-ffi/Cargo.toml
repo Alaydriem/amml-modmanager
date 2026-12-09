@@ -21,6 +21,8 @@ workspace = true
 [dependencies]
 amm-core = { workspace = true, features = ["egui"] }
 amm-abi.workspace = true
+# The clipboard worker the manager panel copies and pastes through
+amm-client.workspace = true
 amml-api.workspace = true
 amm-store.workspace = true
 amm-ui.workspace = true

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use amm_abi::types::{AmmCallbacks, AmmEvent, AmmHandle, AmmStatus};
+use amm_client::bridge::{ClipboardBackend, ClipboardWorker};
 use amm_core::config::ManagerConfig;
 use amm_core::errors::ManagerError;
 use amm_core::services::descriptor::DescriptorChecker;
@@ -13,7 +14,7 @@ use amm_core::services::settings::{ChordText, ManagerConfigFile};
 use amm_core::services::{PanicGuard, PathRules};
 use amm_core::structs::descriptor::Capability;
 use amm_core::structs::event::ModEvent;
-use amm_core::structs::frame::{FrameInputData, UiEvent, UiEventKind};
+use amm_core::structs::frame::{FrameInputData, LayerKind, UiEvent, UiEventKind};
 use amm_core::structs::icon::ModIcon;
 use amm_core::structs::input::GameViewport;
 use amm_core::structs::input::{InputEvent, Modifiers, RouteDecision};
@@ -46,6 +47,8 @@ pub struct HostRuntime {
     checker: DescriptorChecker,
     io: Option<IoThread>,
     panel: PanelRuntime,
+    // the panel's copy and paste; its thread starts on the first request
+    clipboard: ClipboardWorker,
     compositor: Option<FrameCompositor>,
     // the texture grant of each mod slot that registered while a Present held the compositor, given at `end_frame`
     pending_grants: [Option<TextureGrant>; ModMask::CAPACITY],
@@ -108,6 +111,7 @@ impl HostRuntime {
             checker: DescriptorChecker::new(budgets.max_keybinds, budgets.max_fields),
             io: Some(io),
             panel: PanelRuntime::new(FontSource::Embedded, manager.locale()),
+            clipboard: ClipboardWorker::new(ClipboardBackend::Windows),
             compositor: Some(FrameCompositor::new(&budgets)),
             pending_grants: [None; ModMask::CAPACITY],
             slots: (0..slot_count).map(|_| ClientSlot::new(budgets.event_queue)).collect(),
@@ -533,8 +537,12 @@ impl HostRuntime {
     }
 
     /// Runs the panel, toast and menu button pass into `out`, records where it drew the menu button, and copies
-    /// the actions it returns into `actions`.
+    /// the actions it returns into `actions`. The panel's copy and paste go through the clipboard worker: a Ctrl+V
+    /// asks for the clipboard text, and a later pass gets it.
     pub fn run_panel(&mut self, input: &AmmHostFrameInput, out: &mut MeshBuffers, actions: &mut Vec<PanelAction>) {
+        if let Some(text) = self.clipboard.take_paste(LayerKind::Overlay) {
+            self.panel.paste(text);
+        }
         let model = PanelModel::new(&self.manager, &self.manager_version, input.now_ms);
         let data = FrameInputData {
             width: input.width,
@@ -549,6 +557,12 @@ impl HostRuntime {
         };
         actions.clear();
         actions.extend_from_slice(self.panel.run(&data, &model, out));
+        if self.panel.take_paste_request() {
+            self.clipboard.request_paste(LayerKind::Overlay);
+        }
+        if let Some(text) = self.panel.take_copied() {
+            self.clipboard.copy(text);
+        }
         self.manager.place_menu_button(self.panel.menu_button_rect());
         self.panel_events.clear();
     }
