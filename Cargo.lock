@@ -147,6 +147,7 @@ name = "amm-ffi"
 version = "26.70.0"
 dependencies = [
  "amm-abi",
+ "amm-client",
  "amm-core",
  "amm-store",
  "amm-ui",
@@ -159,10 +160,12 @@ dependencies = [
  "curia",
  "hcl-rs",
  "png",
+ "raw-window-handle",
  "serde_json",
  "tempfile",
  "time",
  "tracing-subscriber",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -219,6 +222,7 @@ dependencies = [
  "egui",
  "hcl-rs",
  "image",
+ "raw-window-handle",
  "rfd",
 ]
 

@@ -5,7 +5,7 @@ use amm_ui::model::{PanelAction, PanelModel, PanelPage, PanelTab, RebindTarget};
 use amm_ui::runtime::PanelRuntime;
 use amml_ui::font::FontSource;
 
-use crate::support::{FourMods, IconFixture, MINIMAP, MINIMAP_SETTINGS};
+use crate::support::{FourMods, IconFixture, MINIMAP, MINIMAP_SETTINGS, PanelHarness};
 
 const VERTEX_BUDGET: usize = 262_144;
 const FRAMES_PER_VIEW: u32 = 3;
@@ -50,7 +50,7 @@ fn render_every_view(minimap: &str) {
         .acquire(mods.minimap, Capability::Hud, 0)
         .unwrap_or_else(|error| panic!("minimap acquires the hud: {error}"));
     mods.manager.set_panel_open(true);
-    let mut runtime = PanelRuntime::new(FontSource::Embedded, "");
+    let mut runtime = PanelRuntime::new(FontSource::Embedded, "", || None);
     let mut out = MeshBuffers::new();
     let mut frame = 0.0;
     let mut largest = 0;
@@ -94,7 +94,7 @@ fn a_lost_texture_set_sends_the_full_font_atlas_again() {
     let mut mods = FourMods::new(MINIMAP);
     mods.manager.set_panel_open(true);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &model, &mut out);
     runtime.run(&input(0.1), &model, &mut out);
@@ -118,7 +118,7 @@ fn toast_vertices(locale: &str, prepare: impl FnOnce(&mut PanelRuntime)) -> usiz
         .acquire(mods.freecam, Capability::Camera, 0)
         .unwrap_or_else(|error| panic!("freecam asks for the camera: {error}"));
     let model = PanelModel::new(&mods.manager, "1.4.1", 100);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, locale);
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, locale, || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &model, &mut out);
     prepare(&mut runtime);
@@ -153,7 +153,7 @@ fn a_key_press_during_a_rebind_becomes_the_rebind_action() {
     let mut mods = FourMods::new(MINIMAP);
     mods.manager.set_panel_open(true);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.controller_mut().begin_rebind(RebindTarget::Mod { mod_index: mods.freecam, action: 2 });
     let events = [key(0xA2, true, UiEvent::MOD_CTRL), key(0x4A, true, UiEvent::MOD_CTRL)];
@@ -171,7 +171,7 @@ fn escape_with_a_pending_edit_closes_the_panel_at_once() {
     mods.manager.edit_draft(mods.minimap, "map.zoom", hcl::Value::from(3.0), 0).expect("zoom is a schema field");
     mods.manager.set_panel_open(true);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
 
     let actions = runtime.run(&input_with(0.0, &[key(0x1B, true, 0)]), &model, &mut out).to_vec();
@@ -186,7 +186,7 @@ fn pointer(kind: UiEventKind, (x, y): (f32, f32), down: bool) -> UiEvent {
 #[test]
 fn the_menu_button_renders_within_the_vertex_budget_while_the_game_shows_its_cursor() {
     let mut mods = FourMods::new(MINIMAP);
-    let mut runtime = PanelRuntime::new(FontSource::Embedded, "");
+    let mut runtime = PanelRuntime::new(FontSource::Embedded, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &PanelModel::new(&mods.manager, "1.4.1", 0), &mut out);
     let in_play = (out.vertex_count(), runtime.menu_button_rect());
@@ -205,7 +205,7 @@ fn a_click_on_the_menu_button_asks_to_open_the_panel() {
     let mut mods = FourMods::new(MINIMAP);
     mods.manager.set_menu_screen(MenuScreen::Start);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &model, &mut out);
     let [min_x, min_y, max_x, max_y] = runtime.menu_button_rect().expect("the button is placed");
@@ -226,7 +226,7 @@ fn scaled(time_secs: f64, events: &[UiEvent]) -> FrameInputData<'_> {
 #[test]
 fn a_click_on_the_placed_close_button_closes_the_panel() {
     let mut mods = FourMods::new(MINIMAP);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &PanelModel::new(&mods.manager, "1.4.1", 0), &mut out);
     let closed = runtime.close_button_rect();
@@ -245,6 +245,107 @@ fn a_click_on_the_placed_close_button_closes_the_panel() {
     assert_eq!(actions.to_vec(), vec![PanelAction::Close]);
 }
 
+const VK_CONTROL: u32 = 0xA2;
+const VK_RETURN: u32 = 0x0D;
+const VK_A: u32 = 0x41;
+const VK_C: u32 = 0x43;
+const VK_V: u32 = 0x56;
+
+// The runtime on the minimap's General tab, with the zoom field at the returned point in pixels. The harness
+// lays out the same panel on the same screen, so its rects are the runtime's.
+fn minimap_zoom() -> (FourMods, PanelRuntime, (f32, f32)) {
+    let mut probe = PanelHarness::new(FourMods::new(MINIMAP_SETTINGS), "");
+    let minimap = probe.mods.minimap;
+    probe.open(minimap, PanelTab::General);
+    let zoom = probe.text_rect("Zoom").unwrap_or_else(|| panic!("the Zoom row is painted"));
+    let number = probe
+        .texts()
+        .into_iter()
+        .filter(|(text, rect)| {
+            text.parse::<f64>().is_ok() && rect.bottom() > zoom.top() && rect.top() < zoom.bottom() + 40.0
+        })
+        .max_by(|a, b| a.1.right().total_cmp(&b.1.right()))
+        .unwrap_or_else(|| panic!("the zoom value is painted"));
+    let mut mods = FourMods::new(MINIMAP_SETTINGS);
+    mods.manager.set_panel_open(true);
+    let mut runtime = PanelRuntime::new(FontSource::Embedded, "", || None);
+    runtime.controller_mut().on_action(&PanelAction::Select(Some(mods.minimap)));
+    runtime.controller_mut().on_action(&PanelAction::SelectTab(PanelTab::General));
+    (mods, runtime, (number.1.center().x, number.1.center().y))
+}
+
+// Runs the runtime through each event list, one pass per list, and returns every action it gave.
+fn drive(runtime: &mut PanelRuntime, model: &PanelModel, passes: &[&[UiEvent]], clock: &mut f64) -> Vec<PanelAction> {
+    let mut out = MeshBuffers::new();
+    let mut actions = Vec::new();
+    for events in passes {
+        *clock += 1.0 / 60.0;
+        actions.extend_from_slice(runtime.run(&input_with(*clock, events), model, &mut out));
+    }
+    actions
+}
+
+fn focus(runtime: &mut PanelRuntime, model: &PanelModel, at: (f32, f32), clock: &mut f64) {
+    drive(runtime, model, &[&[], &[]], clock);
+    let moved = [pointer(UiEventKind::PointerMove, at, false)];
+    let press = [pointer(UiEventKind::PointerButton, at, true)];
+    let release = [pointer(UiEventKind::PointerButton, at, false)];
+    drive(runtime, model, &[&moved, &press, &release, &[]], clock);
+}
+
+fn ctrl(vk: u32) -> [UiEvent; 4] {
+    [
+        key(VK_CONTROL, true, UiEvent::MOD_CTRL),
+        key(vk, true, UiEvent::MOD_CTRL),
+        key(vk, false, UiEvent::MOD_CTRL),
+        key(VK_CONTROL, false, 0),
+    ]
+}
+
+#[test]
+fn ctrl_v_in_a_focused_field_asks_for_the_clipboard_and_the_text_reaches_the_field() {
+    let (mods, mut runtime, zoom) = minimap_zoom();
+    let model = PanelModel::new(&mods.manager, "1.4.1", 0);
+    let mut clock = 0.0;
+    focus(&mut runtime, &model, zoom, &mut clock);
+
+    drive(&mut runtime, &model, &[&ctrl(VK_A), &ctrl(VK_V)], &mut clock);
+    let asked = runtime.take_paste_request();
+    runtime.paste("2.5".to_owned());
+    let enter = [key(VK_RETURN, true, 0), key(VK_RETURN, false, 0)];
+    let actions = drive(&mut runtime, &model, &[&[], &enter, &[]], &mut clock);
+
+    assert!(asked, "Ctrl+V in a focused field asks for the clipboard");
+    assert!(!runtime.take_paste_request(), "the request is given once");
+    let edit = PanelAction::Edit { mod_index: mods.minimap, path: "map.zoom".to_owned(), value: hcl::Value::from(2.5) };
+    assert!(actions.contains(&edit), "no zoom edit in {actions:?}");
+}
+
+#[test]
+fn ctrl_v_with_no_focused_field_asks_for_nothing() {
+    let (mods, mut runtime, _) = minimap_zoom();
+    let model = PanelModel::new(&mods.manager, "1.4.1", 0);
+    let mut clock = 0.0;
+
+    drive(&mut runtime, &model, &[&[], &ctrl(VK_V)], &mut clock);
+
+    assert!(!runtime.take_paste_request());
+}
+
+#[test]
+fn ctrl_c_in_a_focused_field_gives_the_selected_text_to_copy() {
+    let (mods, mut runtime, zoom) = minimap_zoom();
+    let model = PanelModel::new(&mods.manager, "1.4.1", 0);
+    let mut clock = 0.0;
+    focus(&mut runtime, &model, zoom, &mut clock);
+    let typed = [UiEvent { kind: UiEventKind::Char, x: 0.0, y: 0.0, key: 0, modifiers: 0, down: true, ch: '7' as u32 }];
+
+    drive(&mut runtime, &model, &[&ctrl(VK_A), &typed, &ctrl(VK_A), &ctrl(VK_C)], &mut clock);
+
+    assert_eq!(runtime.take_copied().as_deref(), Some("7"));
+    assert_eq!(runtime.take_copied(), None, "a copy is given once");
+}
+
 #[test]
 fn textures_lost_reuploads_icons() {
     let mut mods = FourMods::new(MINIMAP);
@@ -253,7 +354,7 @@ fn textures_lost_reuploads_icons() {
         .expect("freecam is registered");
     mods.manager.set_panel_open(true);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &model, &mut out);
     let uploads = |out: &MeshBuffers| out.deltas.iter().filter(|delta| (delta.width, delta.height) == (8, 8)).count();

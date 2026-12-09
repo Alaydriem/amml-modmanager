@@ -28,7 +28,7 @@ fn pointer(kind: UiEventKind, (x, y): (f32, f32), down: bool) -> UiEvent {
 // the row's rect after one pass, then the actions of a click at `x` (from the row's right edge) on its middle line
 fn click_from_right(mods: &FourMods, from_right: f32) -> ([f32; 4], Vec<PanelAction>) {
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input_with(0.0, &[]), &model, &mut out);
     let rect = runtime.menu_button_rect().unwrap_or_else(|| panic!("the row is placed"));

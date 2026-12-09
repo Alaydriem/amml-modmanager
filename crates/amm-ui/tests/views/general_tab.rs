@@ -51,7 +51,7 @@ fn no_glyph_past_content_edge() {
     let mut mods = FourMods::new(&descriptor);
     mods.manager.set_panel_open(true);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     runtime.controller_mut().on_action(&PanelAction::Select(Some(mods.minimap)));
     runtime.controller_mut().on_action(&PanelAction::SelectTab(PanelTab::General));
     let mut out = MeshBuffers::new();

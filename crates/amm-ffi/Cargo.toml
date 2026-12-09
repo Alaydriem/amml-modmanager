@@ -21,6 +21,8 @@ workspace = true
 [dependencies]
 amm-core = { workspace = true, features = ["egui"] }
 amm-abi.workspace = true
+# The clipboard worker the manager panel copies and pastes through
+amm-client.workspace = true
 amml-api.workspace = true
 amm-store.workspace = true
 amm-ui.workspace = true
@@ -29,9 +31,12 @@ arc-swap.workspace = true
 curia.workspace = true
 chrono.workspace = true
 hcl-rs.workspace = true
+# The game window as the owner of the image setting's file dialog
+raw-window-handle.workspace = true
 serde_json.workspace = true
 time.workspace = true
 tracing-subscriber.workspace = true
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 # `FakeGame`, a loader table for the registry tests
