@@ -42,7 +42,7 @@ impl PanelRig {
         Self {
             manager,
             mods,
-            runtime: PanelRuntime::new(FontSource::Embedded, ""),
+            runtime: PanelRuntime::new(FontSource::Embedded, "", || None),
             out: MeshBuffers::new(),
             time_secs: 0.0,
         }

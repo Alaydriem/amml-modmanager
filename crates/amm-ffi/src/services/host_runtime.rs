@@ -36,7 +36,7 @@ use amml_ui::font::FontSource;
 use super::{
     ClientSlot, FrameCompositor, FrameJob, FrameStart, HolderBook, HostShared, LogBridge, TableGate, UiEventBuffer,
 };
-use crate::types::{AmmHostFrame, AmmHostFrameInput, AmmHostRoute};
+use crate::types::{AmmHostFrame, AmmHostFrameInput, AmmHostRoute, GameWindow};
 
 /// Everything the manager DLL runs: the manager service, the config writer thread, the panel, the compositor, one
 /// client slot per mod slot and the gate of the registry tables. Every method runs under the host lock. The state
@@ -110,7 +110,7 @@ impl HostRuntime {
         Ok(Self {
             checker: DescriptorChecker::new(budgets.max_keybinds, budgets.max_fields),
             io: Some(io),
-            panel: PanelRuntime::new(FontSource::Embedded, manager.locale()),
+            panel: PanelRuntime::new(FontSource::Embedded, manager.locale(), GameWindow::pick_image),
             clipboard: ClipboardWorker::new(ClipboardBackend::Windows),
             compositor: Some(FrameCompositor::new(&budgets)),
             pending_grants: [None; ModMask::CAPACITY],

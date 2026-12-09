@@ -2,6 +2,7 @@ use amm_core::services::egui_bridge::{MeshFlattener, RawInputBuilder};
 use amm_core::structs::frame::{FrameInputData, UiEvent, UiEventKind};
 use amm_core::structs::input::Modifiers;
 use amm_core::structs::mesh::MeshBuffers;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use amml_i18n::localize::Localizer;
@@ -47,15 +48,16 @@ pub struct PanelRuntime {
 impl PanelRuntime {
     const ESCAPE: u32 = 0x1B;
 
-    /// `locale` is the manager's language code: empty for English, `en_XA` for the pseudo-locale.
-    pub fn new(fonts: FontSource, locale: &str) -> Self {
+    /// `locale` is the manager's language code: empty for English, `en_XA` for the pseudo-locale. `image_chooser`
+    /// gives the file of an image setting; it runs on a thread of its own and may block.
+    pub fn new(fonts: FontSource, locale: &str, image_chooser: fn() -> Option<PathBuf>) -> Self {
         let localizer = PanelLocale::localizer(locale);
         Self {
             fonts,
             ctx: Self::context(fonts, &localizer),
             localizer,
             builder: RawInputBuilder::new(),
-            controller: PanelController::new(),
+            controller: PanelController::with_image_chooser(image_chooser),
             icons: IconTextures::new(),
             events: Vec::new(),
             intents: Vec::new(),

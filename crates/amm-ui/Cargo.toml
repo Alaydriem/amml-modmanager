@@ -32,6 +32,7 @@ egui.workspace = true
 hcl-rs.workspace = true
 image = { workspace = true, features = ["jpeg"] }
 rfd.workspace = true
+raw-window-handle.workspace = true
 
 [dev-dependencies]
 eframe.workspace = true

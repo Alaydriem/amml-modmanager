@@ -50,7 +50,7 @@ fn render_every_view(minimap: &str) {
         .acquire(mods.minimap, Capability::Hud, 0)
         .unwrap_or_else(|error| panic!("minimap acquires the hud: {error}"));
     mods.manager.set_panel_open(true);
-    let mut runtime = PanelRuntime::new(FontSource::Embedded, "");
+    let mut runtime = PanelRuntime::new(FontSource::Embedded, "", || None);
     let mut out = MeshBuffers::new();
     let mut frame = 0.0;
     let mut largest = 0;
@@ -94,7 +94,7 @@ fn a_lost_texture_set_sends_the_full_font_atlas_again() {
     let mut mods = FourMods::new(MINIMAP);
     mods.manager.set_panel_open(true);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &model, &mut out);
     runtime.run(&input(0.1), &model, &mut out);
@@ -118,7 +118,7 @@ fn toast_vertices(locale: &str, prepare: impl FnOnce(&mut PanelRuntime)) -> usiz
         .acquire(mods.freecam, Capability::Camera, 0)
         .unwrap_or_else(|error| panic!("freecam asks for the camera: {error}"));
     let model = PanelModel::new(&mods.manager, "1.4.1", 100);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, locale);
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, locale, || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &model, &mut out);
     prepare(&mut runtime);
@@ -153,7 +153,7 @@ fn a_key_press_during_a_rebind_becomes_the_rebind_action() {
     let mut mods = FourMods::new(MINIMAP);
     mods.manager.set_panel_open(true);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.controller_mut().begin_rebind(RebindTarget::Mod { mod_index: mods.freecam, action: 2 });
     let events = [key(0xA2, true, UiEvent::MOD_CTRL), key(0x4A, true, UiEvent::MOD_CTRL)];
@@ -171,7 +171,7 @@ fn escape_with_a_pending_edit_closes_the_panel_at_once() {
     mods.manager.edit_draft(mods.minimap, "map.zoom", hcl::Value::from(3.0), 0).expect("zoom is a schema field");
     mods.manager.set_panel_open(true);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
 
     let actions = runtime.run(&input_with(0.0, &[key(0x1B, true, 0)]), &model, &mut out).to_vec();
@@ -186,7 +186,7 @@ fn pointer(kind: UiEventKind, (x, y): (f32, f32), down: bool) -> UiEvent {
 #[test]
 fn the_menu_button_renders_within_the_vertex_budget_while_the_game_shows_its_cursor() {
     let mut mods = FourMods::new(MINIMAP);
-    let mut runtime = PanelRuntime::new(FontSource::Embedded, "");
+    let mut runtime = PanelRuntime::new(FontSource::Embedded, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &PanelModel::new(&mods.manager, "1.4.1", 0), &mut out);
     let in_play = (out.vertex_count(), runtime.menu_button_rect());
@@ -205,7 +205,7 @@ fn a_click_on_the_menu_button_asks_to_open_the_panel() {
     let mut mods = FourMods::new(MINIMAP);
     mods.manager.set_menu_screen(MenuScreen::Start);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &model, &mut out);
     let [min_x, min_y, max_x, max_y] = runtime.menu_button_rect().expect("the button is placed");
@@ -226,7 +226,7 @@ fn scaled(time_secs: f64, events: &[UiEvent]) -> FrameInputData<'_> {
 #[test]
 fn a_click_on_the_placed_close_button_closes_the_panel() {
     let mut mods = FourMods::new(MINIMAP);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &PanelModel::new(&mods.manager, "1.4.1", 0), &mut out);
     let closed = runtime.close_button_rect();
@@ -268,7 +268,7 @@ fn minimap_zoom() -> (FourMods, PanelRuntime, (f32, f32)) {
         .unwrap_or_else(|| panic!("the zoom value is painted"));
     let mut mods = FourMods::new(MINIMAP_SETTINGS);
     mods.manager.set_panel_open(true);
-    let mut runtime = PanelRuntime::new(FontSource::Embedded, "");
+    let mut runtime = PanelRuntime::new(FontSource::Embedded, "", || None);
     runtime.controller_mut().on_action(&PanelAction::Select(Some(mods.minimap)));
     runtime.controller_mut().on_action(&PanelAction::SelectTab(PanelTab::General));
     (mods, runtime, (number.1.center().x, number.1.center().y))
@@ -354,7 +354,7 @@ fn textures_lost_reuploads_icons() {
         .expect("freecam is registered");
     mods.manager.set_panel_open(true);
     let model = PanelModel::new(&mods.manager, "1.4.1", 0);
-    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "");
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
     let mut out = MeshBuffers::new();
     runtime.run(&input(0.0), &model, &mut out);
     let uploads = |out: &MeshBuffers| out.deltas.iter().filter(|delta| (delta.width, delta.height) == (8, 8)).count();

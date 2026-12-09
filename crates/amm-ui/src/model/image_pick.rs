@@ -5,6 +5,7 @@ use std::thread;
 use amm_core::errors::ImageImportError;
 use amm_core::services::settings::ImageImporter;
 use amm_core::structs::descriptor::FieldKind;
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::AmmMessage;
 use crate::model::{ImageTarget, ListEdit, PanelAction, PanelModel};
@@ -109,9 +110,21 @@ impl ImagePick {
         Some(ListEdit::set(&model.field_value(target.mod_index, field), *index, key, name))
     }
 
+    /// The file dialog with no owner window. Windows places it where it likes, which can be another screen or
+    /// behind the game, so the manager gives the dialog an owner with `owned_dialog` when it has one.
+    pub fn dialog() -> Option<PathBuf> {
+        Self::file_dialog().pick_file()
+    }
+
+    /// The file dialog owned by `owner`: it opens centred over that window, stays above it and blocks its input
+    /// until it closes.
+    pub fn owned_dialog<W: HasWindowHandle + HasDisplayHandle>(owner: &W) -> Option<PathBuf> {
+        Self::file_dialog().set_parent(owner).pick_file()
+    }
+
     // the Windows file dialog, PNG and JPEG only; the filter has no name, so the dialog shows only its patterns
-    fn dialog() -> Option<PathBuf> {
-        rfd::FileDialog::new().add_filter("", &["png", "jpg", "jpeg"]).pick_file()
+    fn file_dialog() -> rfd::FileDialog {
+        rfd::FileDialog::new().add_filter("", &["png", "jpg", "jpeg"])
     }
 }
 
