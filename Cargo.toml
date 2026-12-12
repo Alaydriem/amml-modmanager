@@ -57,11 +57,11 @@ windows-sys = "0.61.2"
 windows = "0.62.2"
 # The PE reader of the export test of the manager DLL
 object = { version = "0.40.0", default-features = false, features = ["read_core", "pe"] }
-# The UI toolkit, from the amml repository at release tag 26.65.2
-amml-ui = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1" }
-amml-i18n = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1" }
-amml-i18n-tool = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1" }
-amml-ui-rules = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1" }
+# The UI toolkit, from the amml repository at release tag 26.70.3
+amml-ui = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3" }
+amml-i18n = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3" }
+amml-i18n-tool = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3" }
+amml-ui-rules = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3" }
 amm-core = { path = "crates/amm-core" }
 amm-abi = { path = "crates/amm-abi" }
 amm-store = { path = "crates/amm-store" }
@@ -70,19 +70,19 @@ amm-ui = { path = "crates/amm-ui" }
 amm-client = { path = "crates/amm-client" }
 amm-ffi = { path = "crates/amm-ffi" }
 amm-overlay = { path = "crates/amm-overlay" }
-# The AMML stable mod API and its ABI types, from the amml repository at release tag 26.65.2
-amml-abi = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1" }
-amml-api = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1", features = ["d3d"] }
-# The hub wire types and name rules, from the AMML working tree
-amml-hub-protocol = { path = "../amml/hub/protocol" }
-# The hub node: member registry, MCP server and mod routes, from the AMML working tree
-amml-hub = { path = "../amml/hub/node" }
+# The AMML stable mod API and its ABI types, from the amml repository at release tag 26.70.3
+amml-abi = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3" }
+amml-api = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3", features = ["d3d"] }
+# The hub wire types and name rules, from the amml repository at release tag 26.70.3
+amml-hub-protocol = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3" }
+# The hub node: member registry, MCP server and mod routes, from the amml repository at release tag 26.70.3
+amml-hub = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3" }
 # The async runtime of the hub node, owned by amm-hub
 tokio = { version = "1.53.1", default-features = false }
 # The MCP client of the amm-hub tests
 rmcp = { version = "=3.1.2", default-features = false }
 # The loader runtime, for tests only
-amml-runtime = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1" }
+amml-runtime = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3" }
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
