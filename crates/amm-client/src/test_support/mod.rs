@@ -3,11 +3,17 @@
 //! `cargo nextest` (one process per test), and make every table call from the test thread.
 
 pub mod fake_connection;
+pub mod fake_hub_entry;
+pub mod fake_hub_state;
+pub mod fake_hub_table;
 pub mod fake_state;
 pub mod fake_table;
 pub mod setting_call;
 
 pub use fake_connection::FakeConnection;
+pub use fake_hub_entry::FakeHubEntry;
+pub use fake_hub_state::FakeHubState;
+pub use fake_hub_table::FakeHubTable;
 pub use fake_state::FakeState;
 pub use fake_table::FakeTable;
 pub use setting_call::SettingCall;

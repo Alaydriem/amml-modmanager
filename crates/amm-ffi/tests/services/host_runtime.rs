@@ -187,3 +187,26 @@ fn a_host_made_again_after_shutdown_logs_to_the_same_manager_file() {
     assert_eq!(text.matches("mod manager started").count(), 2);
     assert_eq!(text.matches("mod manager stopped").count(), 2);
 }
+
+#[test]
+fn the_hub_holds_the_config_port_while_the_host_runs_and_frees_it_at_shutdown() {
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("free port").local_addr().expect("address").port();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let manager_dir = dir.path().join("mods").join("@amml").join("modmanager").join("config");
+    std::fs::create_dir_all(&manager_dir).expect("manager folder");
+    std::fs::write(manager_dir.join("config.hcl"), format!("hub {{\n  port = {port}\n}}\n")).expect("manager config");
+    let mut runtime = HostRuntime::new(manager_dir, dir.path().join("game"), "test".into()).expect("runtime starts");
+
+    runtime.start_hub(Some(&dir.path().join("instances").join("test-instance")));
+    let started = std::time::Instant::now();
+    while runtime.hub_role() != Some(amml_hub::HubRole::Hub) && started.elapsed() < std::time::Duration::from_secs(10) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let held = std::net::TcpListener::bind(("127.0.0.1", port)).is_err();
+    let began = std::time::Instant::now();
+    runtime.shutdown();
+
+    assert!(held);
+    assert!(began.elapsed() < std::time::Duration::from_secs(3));
+    assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok());
+}

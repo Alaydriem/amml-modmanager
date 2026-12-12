@@ -113,6 +113,11 @@ impl ManagerLifecycle {
         created.map_err(|status: AmmStatus| {
             ctx.log().error("manager host did not start", &[("status", &format!("{status:?}"))]);
             ApiError::Loader(AmmlStatus::FAILED)
-        })
+        })?;
+        let _ = self.cell.with(|runtime| {
+            runtime.start_hub(paths.game_dir.as_deref());
+            Ok(())
+        });
+        Ok(())
     }
 }

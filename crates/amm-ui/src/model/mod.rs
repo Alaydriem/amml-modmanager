@@ -1,4 +1,5 @@
 pub mod capability_text;
+pub mod hub_endpoint;
 pub mod image_pick;
 pub mod image_target;
 pub mod keybind_row;
@@ -19,6 +20,7 @@ pub mod toast_text;
 pub mod toast_words;
 
 pub use capability_text::CapabilityText;
+pub use hub_endpoint::HubEndpoint;
 pub use image_pick::ImagePick;
 pub use image_target::ImageTarget;
 pub use keybind_row::KeybindRow;

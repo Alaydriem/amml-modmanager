@@ -17,7 +17,7 @@ run = [
   "cargo clippy --workspace --all-targets -- -D warnings",
   "cargo check -p amm-client --no-default-features --features test-support",
   "cargo clippy -p amm-client --no-default-features --features test-support -- -D warnings",
-  "cargo fmt --check -p amm-core -p amm-abi -p amm-store -p amm-ui -p amm-client -p amm-ffi -p amm-overlay -p amm-amml -p amm-probe -p amm-bench -p amm-e2e",
+  "cargo fmt --check -p amm-core -p amm-abi -p amm-store -p amm-hub -p amm-ui -p amm-client -p amm-ffi -p amm-overlay -p amm-amml -p amm-probe -p amm-bench -p amm-e2e",
 ]
 
 [tasks.test]

@@ -32,6 +32,12 @@ crossbeam-channel = { workspace = true, optional = true }
 curia.workspace = true
 tracing-subscriber.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+base64.workspace = true
+thiserror.workspace = true
+# The hub wire types and name rules
+amml-hub-protocol.workspace = true
 hcl-rs.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory"] }
 

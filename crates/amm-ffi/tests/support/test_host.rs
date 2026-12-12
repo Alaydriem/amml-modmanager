@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use amm_abi::types::{AmmCoreTable, AmmKeybindsTable, AmmLayersTable, AmmLeasesTable, AmmSettingsTable, AmmStatus};
+use amm_abi::types::{
+    AmmCoreTable, AmmHubTable, AmmKeybindsTable, AmmLayersTable, AmmLeasesTable, AmmSettingsTable, AmmStatus,
+};
 use amm_ffi::api::ManagerTables;
 use amm_ffi::host::{amm_host_create, amm_host_destroy, amm_host_frame, amm_host_key};
 use amm_ffi::services::HostCell;
@@ -73,6 +75,10 @@ impl TestHost {
 
     pub fn layers_table() -> &'static AmmLayersTable {
         ManagerTables::LAYERS
+    }
+
+    pub fn hub_table() -> &'static AmmHubTable {
+        ManagerTables::HUB
     }
 
     pub fn leases_table() -> &'static AmmLeasesTable {

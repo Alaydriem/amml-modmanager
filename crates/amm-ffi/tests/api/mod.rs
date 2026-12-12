@@ -1,4 +1,5 @@
 mod contract;
+mod hub;
 mod icon;
 mod keybinds;
 mod locale;

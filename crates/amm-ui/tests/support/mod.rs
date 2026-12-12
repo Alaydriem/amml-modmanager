@@ -30,7 +30,11 @@ pub struct FourMods {
 
 impl FourMods {
     pub fn new(minimap: &str) -> Self {
-        let mut manager = ManagerService::new(ManagerConfig::default(), None);
+        Self::with_config(minimap, ManagerConfig::default())
+    }
+
+    pub fn with_config(minimap: &str, config: ManagerConfig) -> Self {
+        let mut manager = ManagerService::new(config, None);
         let minimap = Self::register(&mut manager, minimap, "minimap");
         let freecam = Self::register(&mut manager, FREECAM, "freecam");
         let levels = Self::register(&mut manager, LEVELS, "levels");

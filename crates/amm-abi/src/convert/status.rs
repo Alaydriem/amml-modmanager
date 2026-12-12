@@ -1,4 +1,4 @@
-use amm_core::errors::{DescriptorError, IconError, LinkError, ManagerError, RegistryError, StoreError};
+use amm_core::errors::{DescriptorError, HubError, IconError, LinkError, ManagerError, RegistryError, StoreError};
 
 use crate::types::AmmStatus;
 
@@ -31,6 +31,17 @@ impl From<&ManagerError> for AmmStatus {
             ManagerError::MenuEntryLimit => AmmStatus::QueueFull,
             ManagerError::RenderSizeOutOfRange => AmmStatus::InvalidArgument,
             ManagerError::RenderSizeClosed => AmmStatus::NotPermitted,
+        }
+    }
+}
+
+impl From<&HubError> for AmmStatus {
+    fn from(value: &HubError) -> Self {
+        match value {
+            HubError::BadName(_) => AmmStatus::InvalidArgument,
+            HubError::Duplicate(_) | HubError::ModuleTaken(_) => AmmStatus::DuplicateId,
+            HubError::Full => AmmStatus::QueueFull,
+            HubError::UnknownOwner => AmmStatus::UnknownHandle,
         }
     }
 }

@@ -592,4 +592,74 @@ typedef struct AmmLeasesTable {
   uint8_t (*held_by_other)(struct AmmHandle handle, uint8_t capability);
 } AmmLeasesTable;
 
+/*
+ The owner of a hub registration, returned by `AmmHubTable::open`. It names one module's tools and routes until
+ `close`.
+ */
+typedef struct AmmHubOwner {
+  uint64_t _0;
+} AmmHubOwner;
+
+/*
+ The reply a hub callback fills in. `data` holds `len` bytes the callback allocated; the hub reads them, then calls
+ `free` with the same pointer and length. A null `free` means there is nothing to free.
+ */
+typedef struct AmmHubReply {
+  uint8_t *data;
+  uintptr_t len;
+  void (*free)(uint8_t *data, uintptr_t len);
+} AmmHubReply;
+
+/*
+ A tool or route handler. `request` is `request_len` bytes of UTF-8 JSON. The handler fills `reply` and returns a
+ status.
+ */
+typedef AmmStatus (*AmmHubCallback)(const void *user_data,
+                                    const uint8_t *request,
+                                    uintptr_t request_len,
+                                    struct AmmHubReply *reply);
+
+/*
+ Takes (retain) or drops (release) one reference on a callback's `user_data`.
+ */
+typedef void (*AmmHubRetain)(const void *user_data);
+
+/*
+ The registry table `alaydriem.modmanager.hub`: a module opens an owner, registers tools and routes under it, and
+ closes it. `spec_json` is a tool or route spec as UTF-8 JSON. New functions are only added at the end, with a
+ higher minor. A null slot means the function is absent.
+ */
+typedef struct AmmHubTable {
+  uint32_t size;
+  uint32_t version;
+  /*
+   Opens an owner for the module named by `module` (UTF-8, `module_len` bytes) and writes it to `out`.
+   */
+  AmmStatus (*open)(const uint8_t *module, uintptr_t module_len, struct AmmHubOwner *out);
+  /*
+   Registers a tool. The hub calls `retain` on `user_data` to keep it and `release` when it lets go.
+   */
+  AmmStatus (*register_tool)(struct AmmHubOwner owner,
+                             const uint8_t *spec_json,
+                             uintptr_t spec_len,
+                             AmmHubCallback callback,
+                             const void *user_data,
+                             AmmHubRetain retain,
+                             AmmHubRetain release);
+  /*
+   Registers a route. Same arguments as `register_tool`.
+   */
+  AmmStatus (*register_route)(struct AmmHubOwner owner,
+                              const uint8_t *spec_json,
+                              uintptr_t spec_len,
+                              AmmHubCallback callback,
+                              const void *user_data,
+                              AmmHubRetain retain,
+                              AmmHubRetain release);
+  /*
+   Removes every tool and route of `owner`.
+   */
+  AmmStatus (*close)(struct AmmHubOwner owner);
+} AmmHubTable;
+
 #endif  /* ALAYDRIEM_MOD_MANAGER_H */

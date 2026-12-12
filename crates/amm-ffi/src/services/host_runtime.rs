@@ -8,6 +8,7 @@ use amm_abi::types::{AmmCallbacks, AmmEvent, AmmHandle, AmmStatus};
 use amm_client::bridge::{ClipboardBackend, ClipboardWorker};
 use amm_core::config::ManagerConfig;
 use amm_core::errors::ManagerError;
+use amm_core::services::HubCatalog;
 use amm_core::services::descriptor::DescriptorChecker;
 use amm_core::services::manager::ManagerService;
 use amm_core::services::settings::{ChordText, ManagerConfigFile};
@@ -15,6 +16,7 @@ use amm_core::services::{PanicGuard, PathRules};
 use amm_core::structs::descriptor::Capability;
 use amm_core::structs::event::ModEvent;
 use amm_core::structs::frame::{FrameInputData, LayerKind, UiEvent, UiEventKind};
+use amm_core::structs::hub::{CallbackId, OwnerId};
 use amm_core::structs::icon::ModIcon;
 use amm_core::structs::input::GameViewport;
 use amm_core::structs::input::{InputEvent, Modifiers, RouteDecision};
@@ -26,15 +28,19 @@ use amm_core::structs::registry::{ModIndex, ModMask};
 use amm_core::structs::render::{RenderSize, RenderSizeState};
 use amm_core::structs::settings::HclDocument;
 use amm_core::structs::snapshot::LayerEntry;
+use amm_hub::services::HubService;
 use amm_store::logging::ModLogRouter;
 use amm_store::services::{ConfigFile, IoQueue, IoThread};
 use amm_store::structs::ReadOutcome;
 use amm_ui::model::{PanelAction, PanelModel};
 use amm_ui::runtime::PanelRuntime;
+use amml_hub::{HubGate, InstanceId};
+use amml_hub_protocol::{RouteSpec, ToolSpec};
 use amml_ui::font::FontSource;
 
 use super::{
-    ClientSlot, FrameCompositor, FrameJob, FrameStart, HolderBook, HostShared, LogBridge, TableGate, UiEventBuffer,
+    ClientSlot, FrameCompositor, FrameJob, FrameStart, HolderBook, HostShared, HubCallbackEntry, HubCallbacks,
+    HubFlight, HubInvoker, LogBridge, TableGate, UiEventBuffer,
 };
 use crate::types::{AmmHostFrame, AmmHostFrameInput, AmmHostRoute, GameWindow};
 
@@ -59,6 +65,13 @@ pub struct HostRuntime {
     // the AMML mods folder that holds the manager; a mod's config folder must be inside it
     mods_root: Option<PathBuf>,
     gate: Arc<TableGate>,
+    // the tools and routes of the open hub modules, and the handlers they registered
+    hub_catalog: HubCatalog,
+    hub_callbacks: HubCallbacks,
+    // the hub calls running now; the stop waits for them
+    hub_flight: Arc<HubFlight>,
+    // the node that serves the hub catalog over MCP; None until `start_hub`
+    hub: Option<HubService>,
     shared: Arc<HostShared>,
     holders: Arc<HolderBook>,
     logs: &'static LogBridge,
@@ -82,6 +95,8 @@ impl HostRuntime {
     const TOGGLE_SEEN_LIMIT: u8 = 20;
     const CONFIG_FILE: &'static str = "config.hcl";
     const IO_FLUSH: Duration = Duration::from_secs(2);
+    const HUB_DRAIN: Duration = Duration::from_secs(2);
+    const HUB_STOP: Duration = Duration::from_millis(500);
     const POLL_CHUNK: usize = 64;
     const MS_PER_SEC: u64 = 1000;
 
@@ -119,6 +134,12 @@ impl HostRuntime {
             mods_root: PathRules::mods_root(&config_dir).map(Path::to_path_buf),
             manager_dir: config_dir,
             gate: Arc::new(TableGate::new()),
+            hub_catalog: HubCatalog::new(&budgets),
+            hub_callbacks: HubCallbacks::new(
+                budgets.hub_mods * (budgets.hub_tools_per_mod + budgets.hub_routes_per_mod),
+            ),
+            hub_flight: HubFlight::new_shared(budgets.hub_calls_in_flight),
+            hub: None,
             shared,
             holders,
             logs,
@@ -153,6 +174,82 @@ impl HostRuntime {
             curia::info!("manager tables disabled");
         }
         self.gate.close();
+    }
+
+    /// Opens `module` in the hub catalog.
+    pub fn hub_open(&mut self, module: &str) -> Result<OwnerId, AmmStatus> {
+        self.hub_catalog.open(module).map_err(|error| AmmStatus::from(&error))
+    }
+
+    /// Registers a tool of `owner`. The registration keeps one reference on the handler's data: `entry.retain` runs
+    /// once, and `hub_close` hands the entry back for its `release`.
+    pub fn hub_register_tool(
+        &mut self,
+        owner: OwnerId,
+        spec: ToolSpec,
+        entry: HubCallbackEntry,
+    ) -> Result<(), AmmStatus> {
+        let id = self.hub_catalog.add_tool(owner, spec).map_err(|error| AmmStatus::from(&error))?;
+        self.hub_keep(id, entry)
+    }
+
+    /// Registers a route of `owner`, as `hub_register_tool` does a tool.
+    pub fn hub_register_route(
+        &mut self,
+        owner: OwnerId,
+        spec: RouteSpec,
+        entry: HubCallbackEntry,
+    ) -> Result<(), AmmStatus> {
+        let id = self.hub_catalog.add_route(owner, spec).map_err(|error| AmmStatus::from(&error))?;
+        self.hub_keep(id, entry)
+    }
+
+    /// Removes `owner` and its entries from the catalog, then gives back the handlers of those entries. The caller
+    /// calls each `release` once, outside the host lock. An owner that is not open gives none.
+    pub fn hub_close(&mut self, owner: OwnerId) -> Vec<HubCallbackEntry> {
+        let ids = self.hub_catalog.close(owner);
+        self.hub_callbacks.take_all(&ids)
+    }
+
+    /// Starts the hub node of this process on the port of the manager config. The instance is named by the folder of
+    /// `instance_dir`, or by the process id when there is none. A node that cannot start is logged and the host runs
+    /// without a hub. A node that runs is kept.
+    pub fn start_hub(&mut self, instance_dir: Option<&Path>) {
+        if self.hub.is_some() {
+            return;
+        }
+        let id = InstanceId::from_instance_dir(instance_dir, std::process::id());
+        match HubService::new(id, HubInvoker::new_shared(), HubGate::windows_shared()) {
+            Ok(mut service) => {
+                service.follow(self.manager.config().hub.port);
+                self.hub = Some(service);
+            }
+            Err(error) => curia::warn!("hub did not start", { error: error.to_string() }),
+        }
+    }
+
+    /// The role of the hub node now, or `None` while none runs.
+    pub fn hub_role(&self) -> Option<amml_hub::HubRole> {
+        self.hub.as_ref().map(HubService::role)
+    }
+
+    pub fn hub_catalog(&self) -> &HubCatalog {
+        &self.hub_catalog
+    }
+
+    pub fn hub_callbacks(&self) -> &HubCallbacks {
+        &self.hub_callbacks
+    }
+
+    pub fn hub_flight(&self) -> &Arc<HubFlight> {
+        &self.hub_flight
+    }
+
+    fn hub_keep(&mut self, id: CallbackId, entry: HubCallbackEntry) -> Result<(), AmmStatus> {
+        self.hub_callbacks.insert(id, entry).map_err(|error| AmmStatus::from(&error))?;
+        // SAFETY: the mod gave `retain` and `user_data` as a pair that stays valid until `release` runs
+        unsafe { (entry.retain)(entry.user_data as *const std::ffi::c_void) };
+        Ok(())
     }
 
     pub fn manager(&self) -> &ManagerService {
@@ -635,8 +732,21 @@ impl HostRuntime {
         self.shared.set_render_size_busy(self.manager.render_size().busy());
     }
 
-    /// Writes what is pending within a bounded time, then closes every log file this host opened.
+    /// Closes the tables, waits within a bound for the running hub calls, and releases the handlers still registered.
+    /// Then it writes what is pending within a bounded time and closes every log file this host opened. The host
+    /// lock is not held.
     pub fn shutdown(mut self) {
+        self.disable_tables();
+        if !self.hub_flight.wait_idle(Self::HUB_DRAIN) {
+            curia::warn!("hub calls still running at stop", { running: self.hub_flight.running() });
+        }
+        if let Some(hub) = self.hub.take() {
+            hub.shutdown(Self::HUB_STOP);
+        }
+        let released = self.hub_callbacks.release_all();
+        if released > 0 {
+            curia::info!("hub handlers released at stop", { released: released });
+        }
         self.flush_writes(u64::MAX);
         if let Some(io) = self.io.take() {
             io.shutdown(Self::IO_FLUSH);

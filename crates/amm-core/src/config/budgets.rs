@@ -36,6 +36,10 @@ pub struct Budgets {
     pub textures_per_mod: usize,
     pub max_texture_bytes_per_mod: u64,
     pub max_textures_per_mod: usize,
+    pub hub_mods: usize,
+    pub hub_tools_per_mod: usize,
+    pub hub_routes_per_mod: usize,
+    pub hub_calls_in_flight: usize,
 }
 
 impl Default for Budgets {
@@ -60,6 +64,10 @@ impl Default for Budgets {
             textures_per_mod: 1_024,
             max_texture_bytes_per_mod: 1024 * 1024 * 1024,
             max_textures_per_mod: 4_096,
+            hub_mods: 32,
+            hub_tools_per_mod: 64,
+            hub_routes_per_mod: 64,
+            hub_calls_in_flight: 32,
         }
     }
 }
@@ -83,6 +91,10 @@ impl Budgets {
     pub const MAX_FIELDS: usize = 1_024;
     pub const MAX_TEXTURE_DELTAS_PER_FRAME: usize = 4_096;
     pub const MAX_TEXTURES_PER_MOD: usize = 4_096;
+    pub const MAX_HUB_MODS: usize = 128;
+    pub const MAX_HUB_TOOLS_PER_MOD: usize = 256;
+    pub const MAX_HUB_ROUTES_PER_MOD: usize = 256;
+    pub const MAX_HUB_CALLS_IN_FLIGHT: usize = 256;
     pub const HARD_MAX_TEXTURE_BYTES_PER_MOD: u64 = 2048 * 1024 * 1024;
     /// The overlay texture registry's mod space: its 8192 textures less the 64 kept for the manager. The registry is
     /// shared by all mods, so a grant is a limit, not reserved space.
@@ -183,6 +195,28 @@ impl Budgets {
                 1,
                 Self::HARD_MAX_TEXTURES_PER_MOD,
                 "max_textures_per_mod",
+                names_ref,
+            ),
+            hub_mods: Self::bound(self.hub_mods, 1, Self::MAX_HUB_MODS, "hub_mods", names_ref),
+            hub_tools_per_mod: Self::bound(
+                self.hub_tools_per_mod,
+                1,
+                Self::MAX_HUB_TOOLS_PER_MOD,
+                "hub_tools_per_mod",
+                names_ref,
+            ),
+            hub_routes_per_mod: Self::bound(
+                self.hub_routes_per_mod,
+                1,
+                Self::MAX_HUB_ROUTES_PER_MOD,
+                "hub_routes_per_mod",
+                names_ref,
+            ),
+            hub_calls_in_flight: Self::bound(
+                self.hub_calls_in_flight,
+                1,
+                Self::MAX_HUB_CALLS_IN_FLIGHT,
+                "hub_calls_in_flight",
                 names_ref,
             ),
         };

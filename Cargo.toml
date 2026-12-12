@@ -4,6 +4,7 @@ members = [
   "crates/amm-core",
   "crates/amm-abi",
   "crates/amm-store",
+  "crates/amm-hub",
   "crates/amm-ui",
   "crates/amm-client",
   "crates/amm-ffi",
@@ -33,6 +34,10 @@ raw-window-handle = "0.6.2"
 png = "0.18.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+# The JSON schema of a hub tool or route type
+schemars = "=1.2.3"
+# The image content of a hub tool reply
+base64 = "0.22.1"
 hcl-rs = "=0.19.8"
 hcl-edit = "=0.9.7"
 curia = "=0.2.2"
@@ -60,6 +65,7 @@ amml-ui-rules = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1"
 amm-core = { path = "crates/amm-core" }
 amm-abi = { path = "crates/amm-abi" }
 amm-store = { path = "crates/amm-store" }
+amm-hub = { path = "crates/amm-hub" }
 amm-ui = { path = "crates/amm-ui" }
 amm-client = { path = "crates/amm-client" }
 amm-ffi = { path = "crates/amm-ffi" }
@@ -67,6 +73,14 @@ amm-overlay = { path = "crates/amm-overlay" }
 # The AMML stable mod API and its ABI types, from the amml repository at release tag 26.65.2
 amml-abi = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1" }
 amml-api = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1", features = ["d3d"] }
+# The hub wire types and name rules, from the AMML working tree
+amml-hub-protocol = { path = "../amml/hub/protocol" }
+# The hub node: member registry, MCP server and mod routes, from the AMML working tree
+amml-hub = { path = "../amml/hub/node" }
+# The async runtime of the hub node, owned by amm-hub
+tokio = { version = "1.53.1", default-features = false }
+# The MCP client of the amm-hub tests
+rmcp = { version = "=3.1.2", default-features = false }
 # The loader runtime, for tests only
 amml-runtime = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.1" }
 

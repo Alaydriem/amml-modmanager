@@ -22,6 +22,7 @@ workspace = true
 amml-abi.workspace = true
 # `ShotId` and `ApiError` in the client-side events and errors
 amml-api.workspace = true
+amml-hub-protocol.workspace = true
 serde.workspace = true
 hcl-rs.workspace = true
 hcl-edit.workspace = true
@@ -36,4 +37,5 @@ egui = { workspace = true, optional = true }
 [dev-dependencies]
 amm-core = { path = ".", features = ["egui"] }
 egui.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true

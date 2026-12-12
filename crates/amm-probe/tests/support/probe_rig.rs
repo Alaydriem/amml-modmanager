@@ -1,13 +1,14 @@
+use amm_abi::types::{AMM_ABI_MINOR, AmmHubTable};
 use amm_client::test_support::FakeTable;
 use amml_api::amml_abi::{
-    AmmlDirKind, ClientTick, FramePresent, FramePresented, GamepadPoll, InjectedInputReleased, InputLeaseLost,
+    AmmlDirKind, AmmlStr, ClientTick, FramePresent, FramePresented, GamepadPoll, InjectedInputReleased, InputLeaseLost,
     InputLeaseResumed, InputLeaseSuspended, KeyInput, LookDelta, ModsLoaded, MouseGrab, MouseInput, PlayerMoveInput,
     ProviderGone, ProviderReady, RenderDeviceReset, ScreenshotTaken, ScreenshotWritten, Shutdown, SurfaceLost,
     SwapChainResize, SwapChainResized, WindowChanged, WindowChar, WindowCursor, WindowFocus, WindowPointer, WindowSize,
     WorldJoined, WorldLeft,
 };
 use amml_api::testing::{FakeClient, FakeGame, FakeWindow};
-use amml_api::{Area, Screen};
+use amml_api::{Area, Provided, Screen};
 use amml_managerprobe::ProbeMod;
 use amml_modmanager::ManagerMod;
 use tempfile::TempDir;
@@ -118,6 +119,48 @@ impl ProbeRig {
         self.fake.set_dir(AmmlDirKind::CONFIG, &config.display().to_string());
         FakeTable::mods_loaded(&self.fake);
         FakeTable::ready(&self.fake);
+    }
+
+    /// Starts the manager, then the fake hub table (it takes the name over from the manager's own), then enables the
+    /// probe: the hub table is in the registry before the probe's `enable`, with no `ProviderReady` after it.
+    pub fn start_after_hub(&self) {
+        self.start_manager();
+        self.provide_hub();
+        self.fake.load::<ProbeMod>().unwrap();
+        self.fake.enable::<ProbeMod>().unwrap();
+    }
+
+    /// Provides the fake hub table with no `ProviderReady`, as for a manager that was enabled earlier.
+    pub fn provide_hub(&self) {
+        self.fake.load::<super::HubMod>().unwrap();
+        self.fake.enable::<super::HubMod>().unwrap();
+    }
+
+    /// Provides the fake hub table and raises its `ProviderReady`, as the loader does for the manager's hub table.
+    pub fn hub_ready(&self) {
+        self.provide_hub();
+        self.hub_ready_again();
+    }
+
+    /// Raises the hub table's `ProviderReady` again.
+    pub fn hub_ready_again(&self) {
+        let header = FakeGame::header::<ProviderReady>();
+        let _ = self.fake.raise(&mut ProviderReady {
+            header,
+            name: AmmlStr::from_str(AmmHubTable::NAME),
+            major: AmmHubTable::MAJOR,
+            minor: AMM_ABI_MINOR as u16,
+        });
+    }
+
+    /// The loader's `ProviderGone` for the hub table.
+    pub fn hub_gone(&self) {
+        let header = FakeGame::header::<ProviderGone>();
+        let _ = self.fake.raise(&mut ProviderGone {
+            header,
+            name: AmmlStr::from_str(AmmHubTable::NAME),
+            major: AmmHubTable::MAJOR,
+        });
     }
 
     /// One `ClientTick` with the fake client.

@@ -13,7 +13,7 @@ use amml_api::{
     MoveIntent, Provided,
 };
 
-use crate::{ProbeLayer, ProbeRun, ProbeStep};
+use crate::{ProbeHub, ProbeLayer, ProbeRun, ProbeStep};
 
 /// The probe's checks in order. `tick` runs once per `ClientTick`: it reads the events of the link, then does the
 /// action of the current step and moves on when the step's line is logged. The input listeners of `ProbeMod` call the
@@ -24,6 +24,7 @@ pub struct ProbeChecks {
     link: Mutex<Option<ManagerLink>>,
     run: Mutex<ProbeRun>,
     full: Mutex<Option<InputLease>>,
+    hub: Arc<ProbeHub>,
 }
 
 impl ProbeChecks {
@@ -43,7 +44,14 @@ impl ProbeChecks {
     const TURN_SEEN: f32 = 89.5;
 
     pub fn new(ctx: Ctx, frames: Arc<AtomicU64>, link: ManagerLink) -> Self {
-        Self { ctx, frames, link: Mutex::new(Some(link)), run: Mutex::new(ProbeRun::default()), full: Mutex::new(None) }
+        Self {
+            ctx,
+            frames,
+            link: Mutex::new(Some(link)),
+            run: Mutex::new(ProbeRun::default()),
+            full: Mutex::new(None),
+            hub: ProbeHub::new_shared(ctx),
+        }
     }
 
     pub fn new_shared(ctx: Ctx, frames: Arc<AtomicU64>, link: ManagerLink) -> Arc<Self> {
@@ -138,8 +146,15 @@ impl ProbeChecks {
         }
     }
 
-    /// A provider is going. When it is the manager's core table, the probe logs it and calls the manager once more.
+    /// A provider table is ready. When it is the hub table, the probe registers its tool and route.
+    pub fn provider_ready(&self, name: &str) {
+        self.hub.provider_ready(name);
+    }
+
+    /// A provider is going. When it is the hub table, the probe forgets its registrations. When it is the manager's
+    /// core table, the probe logs it and calls the manager once more.
     pub fn provider_gone(&self, name: &str) {
+        self.hub.provider_gone(name);
         if name != AmmCoreTable::NAME {
             return;
         }
@@ -229,6 +244,7 @@ impl ProbeChecks {
             return;
         }
         self.ctx.log().info("probe linked", &[]);
+        self.hub.connect();
         if let Some(Err(error)) = self.with_link(|link| link.acquire(Capability::Overlay)) {
             self.warn("probe overlay lease failed", &error);
         }

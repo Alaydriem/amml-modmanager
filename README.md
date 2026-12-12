@@ -35,6 +35,24 @@ Open the panel with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F10</kbd>, or the 
 
 Config lives in `mods/amml/@amml/modmanager/config/config.hcl`.
 
+## Agents and the local API
+
+The manager runs a local API on `127.0.0.1`. The MCP endpoint is `http://127.0.0.1:28250/mcp`. Add this to the MCP
+client configuration of any tool that speaks MCP over HTTP:
+
+```json
+{"mcpServers":{"amml":{"type":"http","url":"http://127.0.0.1:28250/mcp"}}}
+```
+
+The panel shows the address on the Manager settings page, with a button that copies this snippet.
+
+- `http://127.0.0.1:28250/openapi.json` describes the HTTP routes.
+- `http://127.0.0.1:28250/docs` shows them as a web page.
+- The port is the `hub.port` setting in `config.hcl`. It must be from 1024 to 65535. The default is 28250.
+- Tools appear as `<mod>_<tool>`. Each tool takes an optional `instance` argument that picks a running game
+  instance.
+- HTTP routes take the `AMML-Instance` header to pick a game instance.
+
 ## For mod authors
 
 Rust mods use the `amm-client` crate (`ManagerLink`) and describe their settings, keybinds and claims in a

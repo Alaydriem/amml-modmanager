@@ -404,6 +404,16 @@ msgstr ""
 msgid "English"
 msgstr ""
 
+msgid "LOCAL API"
+msgstr ""
+
+msgid "Tools and agents on this computer reach every mod through this address"
+msgstr ""
+
+#. Button that copies an MCP client configuration to the clipboard
+msgid "Copy config"
+msgstr ""
+
 #. A toast title; {holder} is the mod that holds the capability
 #, python-brace-format
 msgid "{capability} is held by {holder}"

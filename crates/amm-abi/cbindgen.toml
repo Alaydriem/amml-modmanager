@@ -37,4 +37,7 @@ include = [
   "AmmKeybindsTable",
   "AmmLayersTable",
   "AmmLeasesTable",
+  "AmmHubTable",
+  "AmmHubOwner",
+  "AmmHubReply",
 ]

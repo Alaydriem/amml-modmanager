@@ -6,7 +6,7 @@ use amml_ui::font::FontSource;
 use amml_ui::text::UiLocale;
 use amml_ui::theme::Theme;
 use egui::epaint::TextShape;
-use egui::{Color32, Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, vec2};
+use egui::{Color32, Context, Event, Key, Modifiers, OutputCommand, PointerButton, Pos2, RawInput, Rect, Shape, vec2};
 
 use crate::support::FourMods;
 
@@ -26,6 +26,7 @@ pub struct PanelHarness {
     icons: IconTextures,
     time: f64,
     shapes: Vec<Shape>,
+    copied: Option<String>,
 }
 
 impl PanelHarness {
@@ -55,6 +56,7 @@ impl PanelHarness {
             icons: IconTextures::new(),
             time: 0.0,
             shapes: Vec::new(),
+            copied: None,
         };
         harness.run();
         harness
@@ -71,6 +73,11 @@ impl PanelHarness {
     pub fn show_page(&mut self, page: PanelPage) {
         self.controller.show_page(page);
         self.run();
+    }
+
+    // the last text the panel asked the platform to copy
+    pub fn copied_text(&self) -> Option<String> {
+        self.copied.clone()
     }
 
     // how many painted texts equal `text`
@@ -97,6 +104,11 @@ impl PanelHarness {
         });
         // no texture leaves this test; the font atlas is not uploaded anywhere
         output.textures_delta.clear();
+        for command in output.platform_output.commands.drain(..) {
+            if let OutputCommand::CopyText(text) = command {
+                self.copied = Some(text);
+            }
+        }
         self.shapes = output.shapes.into_iter().map(|clipped| clipped.shape).collect();
         for intent in intents {
             match intent {

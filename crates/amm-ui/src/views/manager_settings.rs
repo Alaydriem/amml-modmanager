@@ -2,11 +2,12 @@ use amml_i18n::text::{Text, UserText};
 use amml_ui::icon::Icon;
 use amml_ui::tokens::{SpacingToken, spacing};
 use amml_ui::widget::{
-    ChipTone, Dropdown, DropdownOption, PageHeader, PageHeaderLead, ScrollBar, SectionCard, SettingControl, SettingRow,
+    ButtonKind, ChipTone, Dropdown, DropdownOption, Leading, PageHeader, PageHeaderLead, ScrollBar, SectionCard,
+    SettingControl, SettingRow, TextButton,
 };
 use egui::{Id, ScrollArea, Ui};
 
-use crate::model::{PanelAction, PanelIntent, PanelModel};
+use crate::model::{HubEndpoint, PanelAction, PanelIntent, PanelModel};
 use crate::runtime::PanelLocale;
 use crate::views::KeybindRowView;
 use crate::{AmmId, AmmMessage};
@@ -32,6 +33,26 @@ impl ManagerSettingsView {
             Self::panel(ui, model);
             ui.add_space(gap);
             Self::language(ui, model, out);
+            ui.add_space(gap);
+            Self::hub(ui, model);
+        });
+    }
+
+    fn hub(ui: &mut Ui, model: &PanelModel) {
+        let endpoint = HubEndpoint::new(model.config().hub.port);
+        let url = Text::user(UserText::from_model(endpoint.url()));
+        SectionCard::new(Text::message(AmmMessage::HubTitle)).show(ui, |rows| {
+            let control = SettingControl::Other(Box::new(|ui, _| {
+                let button = TextButton::new(ButtonKind::Secondary, Text::message(AmmMessage::HubCopy))
+                    .leading(Leading::Icon(Icon::Copy))
+                    .show(ui);
+                if button.clicked() {
+                    ui.ctx().copy_text(endpoint.snippet());
+                }
+                button
+            }));
+            let row = SettingRow::new(url, control);
+            rows.row(row.help(Text::message(AmmMessage::HubEndpointHelp)));
         });
     }
 

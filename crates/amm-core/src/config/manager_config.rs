@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer};
 
-use crate::config::{Budgets, ModKey, ResolutionBook};
+use crate::config::{Budgets, HubSettings, ModKey, ResolutionBook};
 use crate::services::settings::ChordText;
 use crate::structs::descriptor::Chord;
 
@@ -27,6 +27,7 @@ pub struct ManagerConfig {
     pub log_sessions_kept: usize,
     pub menu_button: bool,
     pub language: String,
+    pub hub: HubSettings,
 }
 
 impl ManagerConfig {
@@ -80,6 +81,7 @@ impl Default for ManagerConfig {
             log_sessions_kept: Self::DEFAULT_SESSIONS_KEPT,
             menu_button: true,
             language: String::new(),
+            hub: HubSettings::default(),
         }
     }
 }

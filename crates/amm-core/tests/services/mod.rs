@@ -4,6 +4,7 @@ mod descriptor;
 #[cfg(feature = "egui")]
 mod egui_bridge;
 mod event;
+mod hub;
 mod icon;
 mod input;
 mod lease;

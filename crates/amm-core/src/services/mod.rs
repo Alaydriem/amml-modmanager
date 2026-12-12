@@ -4,6 +4,7 @@ pub mod descriptor;
 #[cfg(feature = "egui")]
 pub mod egui_bridge;
 pub mod event;
+pub mod hub;
 pub mod icon;
 pub mod input;
 pub mod lease;
@@ -25,6 +26,7 @@ pub use descriptor::DescriptorChecker;
 #[cfg(feature = "egui")]
 pub use egui_bridge::{KeyMap, MeshFlattener, RawInputBuilder};
 pub use event::{EventHub, EventQueue};
+pub use hub::HubCatalog;
 pub use icon::IconDecoder;
 pub use lease::LeaseArbiter;
 pub use manager::ManagerService;

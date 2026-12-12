@@ -1,4 +1,5 @@
 pub mod events;
+pub mod hub;
 pub mod icon;
 pub mod keybinds;
 pub mod layers;
@@ -13,6 +14,7 @@ pub mod render_size;
 pub mod settings;
 
 pub use events::amm_poll_events;
+pub use hub::{amm_hub_close, amm_hub_open, amm_hub_register_route, amm_hub_register_tool};
 pub use icon::amm_set_icon;
 pub use keybinds::{amm_bind_down, amm_chord_text};
 pub use layers::{amm_set_callbacks, amm_set_cursor_mode, amm_texture_budget};

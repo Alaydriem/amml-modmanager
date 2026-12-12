@@ -24,7 +24,12 @@ amm-abi.workspace = true
 # The clipboard worker the manager panel copies and pastes through
 amm-client.workspace = true
 amml-api.workspace = true
+# The tool and route specs a mod registers
+amml-hub-protocol.workspace = true
 amm-store.workspace = true
+# The node that serves this manager's hub tools and routes over MCP
+amm-hub.workspace = true
+amml-hub.workspace = true
 amm-ui.workspace = true
 amml-ui.workspace = true
 arc-swap.workspace = true

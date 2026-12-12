@@ -2,6 +2,7 @@ mod capabilities_tab;
 mod conflicts_view;
 mod general_tab;
 mod header;
+mod hub_row;
 mod keybinds_tab;
 mod manager_settings;
 mod mod_list;

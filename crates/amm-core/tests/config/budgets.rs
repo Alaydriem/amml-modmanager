@@ -83,3 +83,34 @@ fn the_texture_maxima_default_to_1024_mib_and_4096_textures() {
     assert_eq!(budgets.max_texture_bytes_per_mod, 1024 * 1024 * 1024);
     assert_eq!(budgets.max_textures_per_mod, 4096);
 }
+
+#[test]
+fn hub_bounds_clamp_to_their_ranges() {
+    let huge = Budgets {
+        hub_mods: 10_000,
+        hub_tools_per_mod: 10_000,
+        hub_routes_per_mod: 10_000,
+        hub_calls_in_flight: 10_000,
+        ..Budgets::default()
+    };
+    let (clamped, fields) = huge.clamped();
+    assert_eq!(clamped.hub_mods, 128);
+    assert_eq!(clamped.hub_tools_per_mod, 256);
+    assert_eq!(clamped.hub_routes_per_mod, 256);
+    assert_eq!(clamped.hub_calls_in_flight, 256);
+    assert_eq!(fields, vec!["hub_mods", "hub_tools_per_mod", "hub_routes_per_mod", "hub_calls_in_flight"]);
+
+    let zero = Budgets {
+        hub_mods: 0,
+        hub_tools_per_mod: 0,
+        hub_routes_per_mod: 0,
+        hub_calls_in_flight: 0,
+        ..Budgets::default()
+    };
+    let (clamped, fields) = zero.clamped();
+    assert_eq!(clamped.hub_mods, 1);
+    assert_eq!(clamped.hub_tools_per_mod, 1);
+    assert_eq!(clamped.hub_routes_per_mod, 1);
+    assert_eq!(clamped.hub_calls_in_flight, 1);
+    assert_eq!(fields.len(), 4);
+}

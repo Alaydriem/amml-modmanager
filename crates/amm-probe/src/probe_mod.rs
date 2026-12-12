@@ -9,7 +9,7 @@ use amml_api::amml_abi::{
 };
 use amml_api::{
     AmmlMod, ApiError, Area, Ctx, DisableCtx, Event, EventCtx, Events, HookOrder, Listener, Logger, LookDeltaExt,
-    MouseInputExt, PlayerMoveInputExt, ProviderGoneExt, Uses,
+    MouseInputExt, PlayerMoveInputExt, ProviderGoneExt, ProviderReadyExt, Uses,
 };
 
 use crate::{ProbeChecks, ProbeLayer};
@@ -48,6 +48,12 @@ impl ProbeMod {
         let mut listeners = Vec::new();
         let tick = Arc::clone(checks);
         listeners.push(events.listen::<ClientTick>(HookOrder::READ_AFTER_WRITERS, move |_, _| tick.tick())?);
+        let ready = Arc::clone(checks);
+        listeners.push(events.listen::<ProviderReady>(HookOrder::LAST, move |event, _| {
+            if let Some(name) = event.name() {
+                ready.provider_ready(name);
+            }
+        })?);
         let gone = Arc::clone(checks);
         listeners.push(events.listen::<ProviderGone>(HookOrder::LAST, move |event, _| {
             if let Some(name) = event.name() {

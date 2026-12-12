@@ -26,6 +26,8 @@ amm-core = { workspace = true, features = ["egui"] }
 amml-api.workspace = true
 egui.workspace = true
 hcl-rs.workspace = true
+schemars.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 # The real manager mod, so the probe runs against its tables in one `FakeGame`
@@ -35,6 +37,9 @@ amm-client = { workspace = true, features = ["test-support"] }
 # `FakeGame`, the v3 loader table the probe runs on in tests
 amml-api = { workspace = true, features = ["test"] }
 tempfile.workspace = true
+# The hub wire replies the tests read
+amml-hub-protocol.workspace = true
+serde_json.workspace = true
 
 # Named apart from the manager's example: two examples of one name share one output file in `target/`
 [[example]]

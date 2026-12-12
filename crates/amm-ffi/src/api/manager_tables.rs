@@ -1,11 +1,14 @@
-use amm_abi::types::{AMM_ABI_MINOR, AmmCoreTable, AmmKeybindsTable, AmmLayersTable, AmmLeasesTable, AmmSettingsTable};
+use amm_abi::types::{
+    AMM_ABI_MINOR, AmmCoreTable, AmmHubTable, AmmKeybindsTable, AmmLayersTable, AmmLeasesTable, AmmSettingsTable,
+};
 use amml_api::{ApiError, Registry};
 
 use super::{
     amm_acquire, amm_bind_down, amm_chord_text, amm_config_document, amm_game_picture, amm_held_by_other, amm_holder,
-    amm_locale, amm_panel_open, amm_poll_events, amm_register, amm_register_menu_entry, amm_release, amm_render_size,
-    amm_set_callbacks, amm_set_cursor_mode, amm_set_game_viewport, amm_set_icon, amm_set_render_size, amm_set_setting,
-    amm_texture_budget, amm_unregister,
+    amm_hub_close, amm_hub_open, amm_hub_register_route, amm_hub_register_tool, amm_locale, amm_panel_open,
+    amm_poll_events, amm_register, amm_register_menu_entry, amm_release, amm_render_size, amm_set_callbacks,
+    amm_set_cursor_mode, amm_set_game_viewport, amm_set_icon, amm_set_render_size, amm_set_setting, amm_texture_budget,
+    amm_unregister,
 };
 
 static CORE: AmmCoreTable = AmmCoreTable {
@@ -55,7 +58,16 @@ static LEASES: AmmLeasesTable = AmmLeasesTable {
     held_by_other: Some(amm_held_by_other),
 };
 
-/// The five registry tables of the manager. They are statics of the manager DLL, which the loader never unmaps, so a
+static HUB: AmmHubTable = AmmHubTable {
+    size: size_of::<AmmHubTable>() as u32,
+    version: AMM_ABI_MINOR,
+    open: Some(amm_hub_open),
+    register_tool: Some(amm_hub_register_tool),
+    register_route: Some(amm_hub_register_route),
+    close: Some(amm_hub_close),
+};
+
+/// The six registry tables of the manager. They are statics of the manager DLL, which the loader never unmaps, so a
 /// consumer can read them for the life of the process; after `HostRuntime::disable_tables` every function refuses.
 pub struct ManagerTables;
 
@@ -65,14 +77,16 @@ impl ManagerTables {
     pub const KEYBINDS: &'static AmmKeybindsTable = &KEYBINDS;
     pub const LAYERS: &'static AmmLayersTable = &LAYERS;
     pub const LEASES: &'static AmmLeasesTable = &LEASES;
+    pub const HUB: &'static AmmHubTable = &HUB;
 
-    /// Provides the five tables, core first. Legal only in the mod's `load` or `enable`. The first refusal stops it:
+    /// Provides the six tables, core first and the hub last. Legal only in the mod's `load` or `enable`. The first refusal stops it:
     /// `Refused` when another mod holds a name at this major, as a second copy of the manager would.
     pub fn provide_all(registry: &Registry) -> Result<(), ApiError> {
         registry.provide(Self::CORE)?;
         registry.provide(Self::SETTINGS)?;
         registry.provide(Self::KEYBINDS)?;
         registry.provide(Self::LAYERS)?;
-        registry.provide(Self::LEASES)
+        registry.provide(Self::LEASES)?;
+        registry.provide(Self::HUB)
     }
 }

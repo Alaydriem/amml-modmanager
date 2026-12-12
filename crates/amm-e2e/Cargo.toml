@@ -27,4 +27,13 @@ chrono.workspace = true
 egui.workspace = true
 hcl-rs.workspace = true
 png.workspace = true
+amml-hub-protocol.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
+amm-hub.workspace = true
+amml-hub.workspace = true
+# The MCP client that asks the hub for the manager's catalog
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+# The mock keyring store behind the hub gate of the tests
+keyring-core = "1"
