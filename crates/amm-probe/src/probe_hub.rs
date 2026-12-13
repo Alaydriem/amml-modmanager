@@ -3,12 +3,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use amm_client::hub::{AmmHubTable, HubRegistrar, HubSdkError};
 use amml_api::{Ctx, Provided};
 
-use crate::{ProbeEcho, ProbePing};
+use crate::{ProbeEcho, ProbePing, ProbeStart, ProbeStop, ProbeSwitch};
 
-/// The probe's tool and route in the manager's hub. `provider_ready` registers them when the hub table is ready,
+/// The probe's tools and route in the manager's hub. `provider_ready` registers them when the hub table is ready,
 /// `provider_gone` drops the registrar without calling the gone table, and dropping the hub closes it.
 pub struct ProbeHub {
     ctx: Ctx,
+    switch: Arc<ProbeSwitch>,
     registrar: Mutex<Option<HubRegistrar>>,
 }
 
@@ -16,12 +17,12 @@ impl ProbeHub {
     /// The module name the hub knows the probe by: tools are `probe_<name>`, routes `/mods/probe/<path>`.
     pub const MODULE: &'static str = "probe";
 
-    pub fn new(ctx: Ctx) -> Self {
-        Self { ctx, registrar: Mutex::new(None) }
+    pub fn new(ctx: Ctx, switch: Arc<ProbeSwitch>) -> Self {
+        Self { ctx, switch, registrar: Mutex::new(None) }
     }
 
-    pub fn new_shared(ctx: Ctx) -> Arc<Self> {
-        Arc::new(Self::new(ctx))
+    pub fn new_shared(ctx: Ctx, switch: Arc<ProbeSwitch>) -> Arc<Self> {
+        Arc::new(Self::new(ctx, switch))
     }
 
     /// Whether the tool and route are registered now.
@@ -53,7 +54,10 @@ impl ProbeHub {
         match self.register() {
             Ok(registrar) => {
                 *self.registrar.lock().unwrap_or_else(PoisonError::into_inner) = Some(registrar);
-                log.info("probe hub registered", &[("tool", "probe_echo"), ("route", "/mods/probe/ping")]);
+                log.info(
+                    "probe hub registered",
+                    &[("tools", "probe_echo,probe_start,probe_stop"), ("route", "/mods/probe/ping")],
+                );
             }
             Err(error) => log.warn("probe hub refused", &[("error", &error.to_string())]),
         }
@@ -80,7 +84,11 @@ impl ProbeHub {
 
     fn register(&self) -> Result<HubRegistrar, HubSdkError> {
         let registrar = HubRegistrar::open(&self.ctx.registry(), Self::MODULE)?;
-        let registered = registrar.tool(Arc::new(ProbeEcho)).and_then(|()| registrar.route(Arc::new(ProbePing)));
+        let registered = registrar
+            .tool(Arc::new(ProbeEcho))
+            .and_then(|()| registrar.tool(Arc::new(ProbeStart::new(Arc::clone(&self.switch)))))
+            .and_then(|()| registrar.tool(Arc::new(ProbeStop::new(Arc::clone(&self.switch)))))
+            .and_then(|()| registrar.route(Arc::new(ProbePing)));
         match registered {
             Ok(()) => Ok(registrar),
             Err(error) => {

@@ -13,11 +13,12 @@ use amml_api::{
     MoveIntent, Provided,
 };
 
-use crate::{ProbeHub, ProbeLayer, ProbeRun, ProbeStep};
+use crate::{ProbeHub, ProbeLayer, ProbeRequest, ProbeRun, ProbeStep, ProbeSwitch};
 
 /// The probe's checks in order. `tick` runs once per `ClientTick`: it reads the events of the link, then does the
 /// action of the current step and moves on when the step's line is logged. The input listeners of `ProbeMod` call the
-/// recording methods. Each step logs one line; the in-game task reads them.
+/// recording methods. Each step logs one line; the in-game task reads them. After the link the checks wait in
+/// `Idle` until `ProbeSwitch` carries a start, and a stop brings them back to `Idle`.
 pub struct ProbeChecks {
     ctx: Ctx,
     frames: Arc<AtomicU64>,
@@ -25,6 +26,7 @@ pub struct ProbeChecks {
     run: Mutex<ProbeRun>,
     full: Mutex<Option<InputLease>>,
     hub: Arc<ProbeHub>,
+    switch: Arc<ProbeSwitch>,
 }
 
 impl ProbeChecks {
@@ -43,19 +45,25 @@ impl ProbeChecks {
     const TURN_YAW: f32 = 90.0;
     const TURN_SEEN: f32 = 89.5;
 
-    pub fn new(ctx: Ctx, frames: Arc<AtomicU64>, link: ManagerLink) -> Self {
+    pub fn new(ctx: Ctx, frames: Arc<AtomicU64>, switch: Arc<ProbeSwitch>, link: ManagerLink) -> Self {
         Self {
             ctx,
             frames,
             link: Mutex::new(Some(link)),
             run: Mutex::new(ProbeRun::default()),
             full: Mutex::new(None),
-            hub: ProbeHub::new_shared(ctx),
+            hub: ProbeHub::new_shared(ctx, Arc::clone(&switch)),
+            switch,
         }
     }
 
-    pub fn new_shared(ctx: Ctx, frames: Arc<AtomicU64>, link: ManagerLink) -> Arc<Self> {
-        Arc::new(Self::new(ctx, frames, link))
+    pub fn new_shared(ctx: Ctx, frames: Arc<AtomicU64>, switch: Arc<ProbeSwitch>, link: ManagerLink) -> Arc<Self> {
+        Arc::new(Self::new(ctx, frames, switch, link))
+    }
+
+    /// The switch the hub tools and the layer share with the checks.
+    pub fn switch(&self) -> Arc<ProbeSwitch> {
+        Arc::clone(&self.switch)
     }
 
     /// The step the probe is in.
@@ -72,6 +80,14 @@ impl ProbeChecks {
         let mut run = self.run();
         for event in events {
             self.on_event(&mut run, event);
+        }
+        // A request made before the link waits until the checks are linked
+        if run.step != ProbeStep::Link {
+            match self.switch.take() {
+                Some(ProbeRequest::Start) => self.start(&mut run),
+                Some(ProbeRequest::Stop) => self.stop(&mut run),
+                None => {}
+            }
         }
         self.advance(&mut run);
     }
@@ -222,6 +238,7 @@ impl ProbeChecks {
     fn advance(&self, run: &mut ProbeRun) {
         match run.step {
             ProbeStep::Link => self.link_step(run),
+            ProbeStep::Idle => {}
             ProbeStep::Layer => {
                 if self.frames.load(Ordering::Relaxed) >= ProbeLayer::TARGET_FRAMES {
                     run.enter(ProbeStep::Setting);
@@ -245,10 +262,55 @@ impl ProbeChecks {
         }
         self.ctx.log().info("probe linked", &[]);
         self.hub.connect();
+        run.enter(ProbeStep::Idle);
+    }
+
+    fn start(&self, run: &mut ProbeRun) {
+        if run.step != ProbeStep::Idle {
+            self.ctx.log().info("probe start ignored", &[("reason", "running")]);
+            return;
+        }
+        self.frames.store(0, Ordering::Relaxed);
+        self.switch.set_active(true);
         if let Some(Err(error)) = self.with_link(|link| link.acquire(Capability::Overlay)) {
             self.warn("probe overlay lease failed", &error);
         }
-        run.enter(ProbeStep::Layer);
+        self.ctx.log().info("probe started", &[]);
+        Self::reset(run, ProbeStep::Layer);
+    }
+
+    // Lets go of what the current step holds, then of every lease, and waits in `Idle` again.
+    fn stop(&self, run: &mut ProbeRun) {
+        if run.step == ProbeStep::Idle {
+            self.ctx.log().info("probe stop ignored", &[("reason", "idle")]);
+            return;
+        }
+        match run.step {
+            ProbeStep::KeyHold | ProbeStep::Done if run.entered => self.send_key(KeyCode::W, false),
+            ProbeStep::Move => {
+                let _ = self.with_link(|link| link.send_move(MoveIntent::default()));
+            }
+            ProbeStep::Mouse => {
+                let up = PointerOp::Button { button: MouseButton::Left, down: false };
+                let _ = self.with_link(|link| link.send_pointer(up));
+            }
+            _ => {}
+        }
+        drop(self.full.lock().unwrap_or_else(PoisonError::into_inner).take());
+        let _ = self.with_link(|link| {
+            link.release(Capability::Input);
+            link.release(Capability::Hud);
+            link.release(Capability::Overlay);
+        });
+        self.switch.set_active(false);
+        self.ctx.log().info("probe stopped", &[]);
+        Self::reset(run, ProbeStep::Idle);
+    }
+
+    // A fresh run at `step` that keeps what the probe knows of the world.
+    fn reset(run: &mut ProbeRun, step: ProbeStep) {
+        let (joined, in_play) = (run.joined, run.in_play);
+        *run = ProbeRun { step, joined, in_play, ..ProbeRun::default() };
     }
 
     fn setting_step(&self, run: &mut ProbeRun) {

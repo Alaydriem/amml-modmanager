@@ -1,8 +1,30 @@
 # The steps of modmanager's in-game run, for amml's runner (docs/ingame.md in amml). The probe mod
 # (@amml/managerprobe) drives the manager's services; the run then opens the panel, types, moves the cursor, clicks
-# close and resizes the window. The logs are `modmanager` and `managerprobe`.
+# close and resizes the window. The logs are `modmanager` and `managerprobe`. The probe is idle until the run calls
+# its MCP tool `probe_start` through the manager's hub, and the run calls `probe_stop` before the game closes.
 
 joined_at=""
+
+# Calls the probe's hub tool $1 for this run's instance and prints the reply. The hub port is `hub.port` of the
+# manager's config.hcl when it is set, else 28250
+probe_mcp() {
+  local config="$instance/mods/amml/@amml/modmanager/config/config.hcl" port=""
+  [ -f "$config" ] && port=$(awk '/^[[:space:]]*hub[[:space:]]*\{/ { in_hub = 1 } in_hub && /^[[:space:]]*port[[:space:]]*=/ { gsub(/[^0-9]/, ""); print; exit } /^[[:space:]]*\}/ { in_hub = 0 }' "$config")
+  ps_run mcp-call.ps1 -Port "${port:-28250}" -Token "$(hub_token)" -Tool "$1" -ArgsJson "{\"instance\":\"$(basename "$instance")\"}" | tr -d '\r'
+}
+
+# The hub's agent token: AMML_HUB_TOKEN, else the bearer of the `amml` server in Claude's ~/.claude.json; empty when
+# neither has one (the hub then answers 403)
+hub_token() {
+  if [ -n "${AMML_HUB_TOKEN:-}" ]; then printf '%s' "$AMML_HUB_TOKEN"; return 0; fi
+  local claude_json
+  claude_json="$(cygpath -w "$HOME/.claude.json" 2>/dev/null || echo "$HOME/.claude.json")"
+  [ -f "$HOME/.claude.json" ] || return 0
+  python -I -c 'import json, sys
+s = json.load(open(sys.argv[1], encoding="utf-8")).get("mcpServers", {}).get("amml", {})
+a = (s.get("headers") or {}).get("Authorization", "")
+print(a[7:] if a.startswith("Bearer ") else a, end="")' "$claude_json" 2>/dev/null || true
+}
 
 ingame_play() {
   wait_line modmanager "manager enabled" 180 || true
@@ -15,6 +37,8 @@ ingame_play() {
       post_key 119
       wait_line managerprobe "probe keybind fired" 5 && break
     done
+    echo "probe_start: $(probe_mcp probe_start)"
+    wait_line managerprobe "probe started" 30 || true
   fi
   # the probe's key hold starts at the world join; its line is the sign of play
   if wait_line managerprobe "probe key hold done" 120; then joined_at=$(date +%s); fi
@@ -23,6 +47,15 @@ ingame_play() {
   focus_steps
   panel_steps
   window_steps
+  stop_probe
+}
+
+# Stops the probe over MCP, so it lets go of W and every lease before the game closes
+stop_probe() {
+  alive || return 0
+  echo "--- probe stop"
+  echo "probe_stop: $(probe_mcp probe_stop)"
+  wait_line managerprobe "probe stopped" 15 || true
 }
 
 # Up to 480 s after the world join for `probe ok`; once the mouse step is done (the FULL lease starts), mouse moves
@@ -112,7 +145,7 @@ window_steps() {
 
 ingame_check() {
   local line area square cx cy layers path rgb magenta magenta_game_only="" magenta_with_overlays=""
-  for line in "probe linked" "probe layer drawn" "probe keybind fired" "probe settings changed" "probe hud lease granted" \
+  for line in "probe linked" "probe started" "probe layer drawn" "probe keybind fired" "probe settings changed" "probe hud lease granted" \
     "probe key hold done" "probe move seen" "probe turn seen"; do
     check managerprobe "$line" "$line"
   done
@@ -136,6 +169,7 @@ ingame_check() {
   check modmanager 'panel action action=Close' "panel action action=Close"
   check modmanager 'mouse captured value=true' "mouse captured value=true"
   check modmanager 'resized ok=true' "two resized ok=true" 2
+  check managerprobe "probe stopped" "probe stopped"
   check managerprobe "probe provider gone" "probe provider gone"
   check managerprobe 'probe call after gone result=Gone' "probe call after gone result=Gone"
   # the adapter areas the two mods use

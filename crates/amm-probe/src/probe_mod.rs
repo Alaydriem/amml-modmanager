@@ -12,7 +12,7 @@ use amml_api::{
     MouseInputExt, PlayerMoveInputExt, ProviderGoneExt, ProviderReadyExt, Uses,
 };
 
-use crate::{ProbeChecks, ProbeLayer};
+use crate::{ProbeChecks, ProbeLayer, ProbeSwitch};
 
 // The listeners of the enabled probe; `disable` drops them, which removes them from the loader.
 static LISTENERS: Mutex<Vec<Listener>> = Mutex::new(Vec::new());
@@ -135,12 +135,13 @@ impl AmmlMod for ProbeMod {
 
     fn enable(ctx: &Ctx) -> Result<(), ApiError> {
         let frames = Arc::new(AtomicU64::new(0));
-        let layer = ProbeLayer::new(ctx.log(), Arc::clone(&frames));
+        let switch = ProbeSwitch::new_shared();
+        let layer = ProbeLayer::new(ctx.log(), Arc::clone(&frames), Arc::clone(&switch));
         let link = ManagerLink::start(ctx, Self::DESCRIPTOR, Some(layer)).map_err(|error| {
             ctx.log().error("probe link failed", &[("error", &error.to_string())]);
             ApiError::Refused
         })?;
-        let checks = ProbeChecks::new_shared(*ctx, frames, link);
+        let checks = ProbeChecks::new_shared(*ctx, frames, switch, link);
         let listeners = Self::listen_all(ctx, &checks)?;
         *LISTENERS.lock().unwrap_or_else(PoisonError::into_inner) = listeners;
         *CHECKS.lock().unwrap_or_else(PoisonError::into_inner) = Some(checks);

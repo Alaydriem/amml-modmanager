@@ -4,6 +4,8 @@ pub enum ProbeStep {
     /// Waits for the link to connect.
     #[default]
     Link,
+    /// Linked and waiting for `probe_start`. Takes no lease, draws nothing and injects nothing.
+    Idle,
     /// Waits for the magenta square to be drawn for `ProbeLayer::TARGET_FRAMES` frames.
     Layer,
     /// Changes `probe.count` and waits for `SettingsChanged`.

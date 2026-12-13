@@ -144,7 +144,7 @@ run = [
 jq = "1.8.1"
 
 [tasks.install]
-description = "Checks the instance, runs package, then copies dist/@amml/modmanager into mods/amml/@amml/ of an AMML instance (with --probe, also runs package-probe and copies dist/@amml/managerprobe) under %LOCALAPPDATA%/amml/instances (--instance, required). Refuses an instance whose amml/instance.hcl has no data_dir. Each mod's config/ stays. Close the game first: a running game locks the DLL"
+description = "Checks the instance, runs package, then copies dist/@amml/modmanager into mods/amml/@amml/ of an AMML instance (with --probe, also runs package-probe and copies dist/@amml/managerprobe; without it, deletes any @amml/managerprobe the instance has) under %LOCALAPPDATA%/amml/instances (--instance, required). Refuses an instance whose amml/instance.hcl has no data_dir. Each mod's config/ stays. Close the game first: a running game locks the DLL"
 dir = "{{config_root}}"
 shell = "bash -c"
 usage = '''
@@ -168,6 +168,14 @@ mise run package
 if [ "${usage_probe:-false}" = "true" ]; then
   mise run package-probe
   mods="$mods managerprobe"
+else
+  # The probe holds W, moves the player and hides the vanilla HUD on every world join, so an instance never keeps it
+  # unless --probe asks for it.
+  probe="$instance/mods/amml/@amml/managerprobe"
+  if [ -d "$probe" ]; then
+    rm -rf "${probe:?}"
+    echo "removed $probe (install with --probe to keep it)"
+  fi
 fi
 for mod in $mods; do
   target="$instance/mods/amml/@amml/$mod"

@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 
 use amm_client::link::LinkUses;
 use amml_api::{AmmlMod, MoveIntent};
-use amml_managerprobe::{ProbeChecks, ProbeLayer, ProbeMod, ProbeStep};
+use amml_managerprobe::{ProbeChecks, ProbeLayer, ProbeMod, ProbeRequest, ProbeStep};
 
 use crate::support::{ChecksMod, ProbeRig};
 
@@ -72,6 +72,9 @@ fn the_checks_go_from_the_layer_to_the_key_hold_through_the_manager() {
     rig.fake.enable::<ChecksMod>().unwrap();
     let (checks, frames) = ChecksMod::checks().clone().unwrap();
 
+    checks.tick();
+    assert_eq!(checks.step(), ProbeStep::Idle);
+    checks.switch().request(ProbeRequest::Start);
     checks.tick();
     assert_eq!(checks.step(), ProbeStep::Layer);
     checks.tick();
@@ -180,6 +183,108 @@ fn the_key_hold_presses_w_again_once_the_key_feed_is_ready() {
     assert_eq!(checks.step(), ProbeStep::KeyHold);
     assert!(rig.logged("info probe key waits for the key feed"), "{:?}", rig.fake.logs());
     assert_eq!(rig.fake.injected(), ["key 0x57 down"]);
+    drop(checks);
+    rig.fake.disable::<ChecksMod>();
+}
+
+#[test]
+fn the_probe_stays_idle_after_linking() {
+    let rig = ProbeRig::new();
+    let checks = rig.idle_checks();
+    checks.world_joined();
+    checks.move_input(MoveIntent::default());
+
+    for _ in 0..600 {
+        checks.tick();
+        rig.tick();
+    }
+    rig.fake.frame();
+
+    assert_eq!(checks.step(), ProbeStep::Idle);
+    assert!(rig.fake.injected().is_empty(), "{:?}", rig.fake.injected());
+    assert!(!checks.switch().is_active());
+    assert!(!rig.logged("info probe settings changed"), "{:?}", rig.fake.logs());
+    assert!(!rig.logged("info probe hud lease granted"), "{:?}", rig.fake.logs());
+    drop(checks);
+    rig.fake.disable::<ChecksMod>();
+}
+
+#[test]
+fn a_start_before_the_link_is_applied_once_linked() {
+    let rig = ProbeRig::new();
+    rig.start_manager();
+    rig.fake.enable::<ChecksMod>().unwrap();
+    let (checks, _) = ChecksMod::checks().clone().unwrap();
+    checks.switch().request(ProbeRequest::Start);
+
+    checks.tick();
+    checks.tick();
+
+    let logs = rig.fake.logs();
+    let linked = logs.iter().position(|line| line == "info probe linked");
+    let started = logs.iter().position(|line| line == "info probe started");
+    assert!(linked.is_some() && started.is_some() && linked < started, "{logs:?}");
+    assert_eq!(checks.step(), ProbeStep::Layer);
+    assert!(checks.switch().is_active());
+    drop(checks);
+    rig.fake.disable::<ChecksMod>();
+}
+
+#[test]
+fn a_second_start_is_ignored() {
+    let rig = ProbeRig::new();
+    let checks = rig.idle_checks();
+
+    checks.switch().request(ProbeRequest::Start);
+    checks.tick();
+    checks.switch().request(ProbeRequest::Start);
+    checks.tick();
+
+    assert_eq!(rig.count("info probe started"), 1, "{:?}", rig.fake.logs());
+    assert_eq!(rig.count("info probe start ignored reason=running"), 1, "{:?}", rig.fake.logs());
+    drop(checks);
+    rig.fake.disable::<ChecksMod>();
+}
+
+#[test]
+fn a_stop_while_idle_injects_nothing() {
+    let rig = ProbeRig::new();
+    let checks = rig.idle_checks();
+
+    checks.switch().request(ProbeRequest::Stop);
+    checks.tick();
+    rig.fake.frame();
+
+    assert!(rig.logged("info probe stop ignored reason=idle"), "{:?}", rig.fake.logs());
+    assert!(rig.fake.injected().is_empty(), "{:?}", rig.fake.injected());
+    assert_eq!(checks.step(), ProbeStep::Idle);
+    drop(checks);
+    rig.fake.disable::<ChecksMod>();
+}
+
+#[test]
+fn a_stop_while_w_is_held_lets_go_and_returns_to_idle() {
+    let rig = ProbeRig::new();
+    let checks = rig.checks_at_key_hold();
+    checks.world_joined();
+    checks.move_input(MoveIntent::default());
+    rig.settle(&checks);
+    checks.tick();
+    rig.fake.frame();
+    assert_eq!(rig.fake.injected(), ["key 0x57 down"]);
+
+    checks.switch().request(ProbeRequest::Stop);
+    checks.tick();
+    rig.fake.frame();
+    for _ in 0..ProbeChecks::HOLD_FRAMES {
+        checks.tick();
+    }
+    rig.fake.frame();
+
+    assert_eq!(rig.fake.injected(), ["key 0x57 down", "key 0x57 up"]);
+    assert!(rig.logged("info probe stopped"), "{:?}", rig.fake.logs());
+    assert_eq!(checks.step(), ProbeStep::Idle);
+    assert!(!checks.switch().is_active());
     drop(checks);
     rig.fake.disable::<ChecksMod>();
 }

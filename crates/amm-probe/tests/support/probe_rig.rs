@@ -173,6 +173,11 @@ impl ProbeRig {
         FakeTable::gone(&self.fake);
     }
 
+    /// How many log lines are exactly `line`.
+    pub fn count(&self, line: &str) -> usize {
+        self.fake.logs().iter().filter(|logged| *logged == line).count()
+    }
+
     /// Whether some log line is exactly `line`.
     pub fn logged(&self, line: &str) -> bool {
         self.fake.logs().iter().any(|logged| logged == line)
@@ -215,6 +220,15 @@ impl ProbeRig {
         self.checks_after_start()
     }
 
+    /// Starts the manager and the checks and ticks them once, so they are linked and idle. Gives the checks.
+    pub fn idle_checks(&self) -> std::sync::Arc<amml_managerprobe::ProbeChecks> {
+        self.start_manager();
+        self.fake.enable::<super::ChecksMod>().unwrap();
+        let (checks, _) = super::ChecksMod::checks().clone().unwrap();
+        checks.tick();
+        checks
+    }
+
     /// `checks_at_key_hold` with the input feeds not bound.
     pub fn checks_at_key_hold_unbound(&self) -> std::sync::Arc<amml_managerprobe::ProbeChecks> {
         self.start_manager_unbound();
@@ -231,6 +245,9 @@ impl ProbeRig {
     fn checks_after_start(&self) -> std::sync::Arc<amml_managerprobe::ProbeChecks> {
         self.fake.enable::<super::ChecksMod>().unwrap();
         let (checks, frames) = super::ChecksMod::checks().clone().unwrap();
+        checks.switch().request(amml_managerprobe::ProbeRequest::Start);
+        checks.tick();
+        checks.tick();
         frames.store(amml_managerprobe::ProbeLayer::TARGET_FRAMES, std::sync::atomic::Ordering::Relaxed);
         for _ in 0..6 {
             checks.tick();

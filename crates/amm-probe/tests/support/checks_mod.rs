@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use amm_client::link::ManagerLink;
 use amml_api::{AmmlMod, ApiError, Ctx, DisableCtx};
-use amml_managerprobe::{ProbeChecks, ProbeMod};
+use amml_managerprobe::{ProbeChecks, ProbeMod, ProbeSwitch};
 
 static CHECKS: Mutex<Option<(Arc<ProbeChecks>, Arc<AtomicU64>)>> = Mutex::new(None);
 
@@ -25,7 +25,8 @@ impl AmmlMod for ChecksMod {
     fn enable(ctx: &Ctx) -> Result<(), ApiError> {
         let link = ManagerLink::start_without_frame(ctx, ProbeMod::DESCRIPTOR).map_err(|_| ApiError::Refused)?;
         let frames = Arc::new(AtomicU64::new(0));
-        *Self::checks() = Some((ProbeChecks::new_shared(*ctx, Arc::clone(&frames), link), frames));
+        *Self::checks() =
+            Some((ProbeChecks::new_shared(*ctx, Arc::clone(&frames), ProbeSwitch::new_shared(), link), frames));
         Ok(())
     }
 
