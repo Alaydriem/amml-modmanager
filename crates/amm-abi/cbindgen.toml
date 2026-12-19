@@ -40,4 +40,7 @@ include = [
   "AmmHubTable",
   "AmmHubOwner",
   "AmmHubReply",
+  "AmmMenuTable",
+  "AmmMenuStyle",
+  "AmmMenuBadgeTone",
 ]

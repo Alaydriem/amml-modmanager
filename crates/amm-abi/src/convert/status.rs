@@ -29,6 +29,8 @@ impl From<&ManagerError> for AmmStatus {
             ManagerError::Store(_) => AmmStatus::Unsupported,
             ManagerError::MenuEntry => AmmStatus::InvalidArgument,
             ManagerError::MenuEntryLimit => AmmStatus::QueueFull,
+            ManagerError::MenuEntryStyle => AmmStatus::InvalidArgument,
+            ManagerError::MenuEntryUnknown => AmmStatus::InvalidArgument,
             ManagerError::RenderSizeOutOfRange => AmmStatus::InvalidArgument,
             ManagerError::RenderSizeClosed => AmmStatus::NotPermitted,
         }

@@ -2,14 +2,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use amm_abi::types::AmmStatus;
+use amm_abi::types::{AmmMenuBadgeTone, AmmStatus};
 use amm_client::link::{LinkState, ManagerLink};
-use amm_client::test_support::{FakeConnection, FakeTable, SettingCall};
+use amm_client::test_support::{FakeConnection, FakeMenuTable, FakeTable, MenuUpdate, SettingCall};
 use amm_core::errors::LinkError;
 use amm_core::structs::capture::ScreenshotLayers;
 use amm_core::structs::descriptor::Capability;
 use amm_core::structs::event::{KeybindPhase, ModEvent, ReleaseReason};
 use amm_core::structs::lease::AcquireOutcome;
+use amm_core::structs::menu::{MenuBadgeTone, MenuEntryId};
 use amm_core::structs::registry::ModIndex;
 use amml_api::amml_abi::{AmmlReleaseReason, InjectedInputReleased, ScreenshotTaken, ScreenshotWritten};
 use amml_api::testing::FakeGame;
@@ -479,4 +480,67 @@ fn unread_events_are_bounded_and_the_oldest_go_first() {
     assert_eq!(events.len(), 256);
     assert_eq!(events.first(), Some(&ModEvent::ScreenshotTaken { id: ShotId(44), ok: true }));
     assert_eq!(events.last(), Some(&ModEvent::ScreenshotTaken { id: ShotId(299), ok: true }));
+}
+
+// The fake manager with its menu table provided too, as a manager that has it does
+fn with_menu_table() -> FakeConnection {
+    let connection = FakeTable::link_without_frame();
+    let ctx = FakeTable::ctx_of(&connection.game, FakeTable::DESCRIPTOR);
+    if let Err(error) = FakeMenuTable::provide(&ctx) {
+        panic!("provide failed: {error}");
+    }
+    connection
+}
+
+#[test]
+fn update_menu_entry_sends_the_detail_and_the_badge_through_the_menu_table() {
+    let connection = with_menu_table();
+
+    let sent =
+        connection.link.update_menu_entry(MenuEntryId(1), "6 replays", Some(("Recording", MenuBadgeTone::Danger)));
+    let cleared = connection.link.update_menu_entry(MenuEntryId(1), "", None);
+
+    assert_eq!((sent, cleared), (Ok(true), Ok(true)));
+    assert_eq!(
+        FakeTable::with(|state| state.menu_updates.clone()),
+        vec![
+            MenuUpdate {
+                id: 1,
+                detail: "6 replays".to_owned(),
+                badge: Some(("Recording".to_owned(), AmmMenuBadgeTone::Danger as u32)),
+            },
+            MenuUpdate { id: 1, detail: String::new(), badge: None },
+        ]
+    );
+}
+
+/// A manager built before the menu table has only the label-only entry: the call is not made and says so.
+#[test]
+fn update_menu_entry_with_no_menu_table_changes_nothing() {
+    let connection = FakeTable::link_without_frame();
+
+    let sent =
+        connection.link.update_menu_entry(MenuEntryId(1), "6 replays", Some(("Recording", MenuBadgeTone::Danger)));
+
+    assert_eq!(sent, Ok(false));
+    assert!(FakeTable::with(|state| state.menu_updates.is_empty()));
+}
+
+#[test]
+fn update_menu_entry_gives_the_status_the_manager_refused_with() {
+    let connection = with_menu_table();
+    FakeTable::with(|state| state.menu_update_status = AmmStatus::InvalidArgument);
+
+    let sent = connection.link.update_menu_entry(MenuEntryId(9), "6 replays", None);
+
+    assert_eq!(sent, Err(LinkError::from(AmmStatus::InvalidArgument)));
+}
+
+#[test]
+fn update_menu_entry_before_the_link_connects_is_not_connected() {
+    let connection = waiting();
+
+    let sent = connection.link.update_menu_entry(MenuEntryId(1), "6 replays", None);
+
+    assert_eq!(sent, Err(LinkError::NotConnected));
 }

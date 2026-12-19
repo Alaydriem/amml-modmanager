@@ -28,7 +28,7 @@ use crate::structs::icon::{IconEntry, ModIcon};
 use crate::structs::input::{GameViewport, InputEvent, RouteContext, RouteDecision};
 use crate::structs::lease::AcquireOutcome;
 use crate::structs::manager::{ManagedMod, TextureGrant};
-use crate::structs::menu::{MenuEntryId, MenuScreens};
+use crate::structs::menu::{MenuBadge, MenuEntryId, MenuScreens};
 use crate::structs::registry::{ModIndex, ModMask};
 use crate::structs::render::{RenderSize, RenderSizeState};
 use crate::structs::settings::{CheckedConfig, HclDocument, SettingsDraft};
@@ -521,6 +521,20 @@ impl ManagerService {
             return Err(ManagerError::UnknownMod);
         }
         self.menu.add(index, label, mark, screens)
+    }
+
+    /// Sets the detail line and the badge of entry `id` of the mod in `index` (see `MenuEntries::update`).
+    pub fn update_menu_entry(
+        &mut self,
+        index: ModIndex,
+        id: MenuEntryId,
+        detail: &str,
+        badge: Option<MenuBadge>,
+    ) -> Result<(), ManagerError> {
+        if self.registry.get(index).is_none() {
+            return Err(ManagerError::UnknownMod);
+        }
+        self.menu.update(index, id, detail, badge)
     }
 
     /// The person clicked entry `id` of the mod in `index`: that mod gets `MenuEntryClicked`. An entry the mod no

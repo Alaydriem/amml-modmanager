@@ -21,7 +21,7 @@ pub use layers::{amm_set_callbacks, amm_set_cursor_mode, amm_texture_budget};
 pub use leases::{amm_acquire, amm_held_by_other, amm_holder, amm_release};
 pub use locale::amm_locale;
 pub use manager_tables::ManagerTables;
-pub use menu::amm_register_menu_entry;
+pub use menu::{amm_register_menu_entry, amm_update_menu_entry};
 pub use panel::amm_panel_open;
 pub use picture::{amm_game_picture, amm_set_game_viewport};
 pub use register::{amm_register, amm_unregister};

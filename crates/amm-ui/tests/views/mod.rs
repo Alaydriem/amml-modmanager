@@ -1,5 +1,6 @@
 mod capabilities_tab;
 mod conflicts_view;
+mod corner_row;
 mod general_tab;
 mod header;
 mod hub_row;

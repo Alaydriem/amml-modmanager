@@ -22,7 +22,7 @@ use amm_core::structs::input::GameViewport;
 use amm_core::structs::input::{InputEvent, Modifiers, RouteDecision};
 use amm_core::structs::lease::AcquireOutcome;
 use amm_core::structs::manager::TextureGrant;
-use amm_core::structs::menu::MenuScreens;
+use amm_core::structs::menu::{MenuBadge, MenuEntryId, MenuScreens};
 use amm_core::structs::mesh::{GamePicture, MeshBuffers};
 use amm_core::structs::registry::{ModIndex, ModMask};
 use amm_core::structs::render::{RenderSize, RenderSizeState};
@@ -492,6 +492,18 @@ impl HostRuntime {
         let id =
             self.manager.register_menu_entry(index, label, mark, screens).map_err(|error| AmmStatus::from(&error))?;
         Ok(id.0)
+    }
+
+    /// Sets the detail line and the badge of entry `id` of the mod with `handle`.
+    pub fn update_menu_entry(
+        &mut self,
+        handle: AmmHandle,
+        id: u16,
+        detail: &str,
+        badge: Option<MenuBadge>,
+    ) -> Result<(), AmmStatus> {
+        let index = self.index(handle)?;
+        self.manager.update_menu_entry(index, MenuEntryId(id), detail, badge).map_err(|error| AmmStatus::from(&error))
     }
 
     /// The language code, read by the mod with `handle`. That mod now gets `LocaleChanged`.

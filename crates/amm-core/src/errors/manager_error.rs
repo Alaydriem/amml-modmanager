@@ -1,4 +1,5 @@
 use crate::errors::{DescriptorError, RegistryError, StoreError};
+use crate::services::MenuEntries;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ManagerError {
@@ -18,6 +19,10 @@ pub enum ManagerError {
     MenuEntry,
     #[error("the mod or the manager already has the most menu entries it may hold")]
     MenuEntryLimit,
+    #[error("a menu entry's detail is at most {DETAIL_MAX} characters, and its badge text is 1 to {BADGE_MAX} characters", DETAIL_MAX = MenuEntries::DETAIL_MAX, BADGE_MAX = MenuEntries::BADGE_MAX)]
+    MenuEntryStyle,
+    #[error("the mod has no menu entry with that id")]
+    MenuEntryUnknown,
     #[error("a forced render size needs both sides 1 to 16384")]
     RenderSizeOutOfRange,
     #[error("the mod manager is shutting down, so it forces no render size")]

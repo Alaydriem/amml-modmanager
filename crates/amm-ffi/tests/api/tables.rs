@@ -2,7 +2,7 @@ use std::ptr;
 
 use amm_abi::types::{
     AmmAcquireOutcome, AmmAcquireResult, AmmCallbacks, AmmCapability, AmmCoreTable, AmmEvent, AmmEventKind,
-    AmmKeybindsTable, AmmLayersTable, AmmLeasesTable, AmmSettingsTable, AmmStatus,
+    AmmKeybindsTable, AmmLayersTable, AmmLeasesTable, AmmMenuTable, AmmSettingsTable, AmmStatus,
 };
 use amm_ffi::api::ManagerTables;
 use amml_api::ApiError;
@@ -45,6 +45,20 @@ fn the_five_tables_are_provided_under_their_names() {
     assert!(registry.require::<AmmKeybindsTable>().is_some_and(|table| ptr::eq(table, ManagerTables::KEYBINDS)));
     assert!(registry.require::<AmmLayersTable>().is_some_and(|table| ptr::eq(table, ManagerTables::LAYERS)));
     assert!(registry.require::<AmmLeasesTable>().is_some_and(|table| ptr::eq(table, ManagerTables::LEASES)));
+}
+
+#[test]
+fn the_menu_table_is_provided_after_the_five_and_a_second_provide_is_still_refused() {
+    let fake = FakeGame::new();
+    let rival = RivalRegistry::new(&fake);
+
+    let first = ManagerTables::provide_all(&rival.ctx_as(1).registry());
+    let second = ManagerTables::provide_all(&rival.ctx_as(2).registry());
+
+    assert_eq!(first, Ok(()));
+    assert_eq!(second, Err(ApiError::Refused));
+    let registry = rival.ctx_as(3).registry();
+    assert!(registry.require::<AmmMenuTable>().is_some_and(|table| ptr::eq(table, ManagerTables::MENU)));
 }
 
 #[test]
