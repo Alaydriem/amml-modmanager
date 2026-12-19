@@ -37,9 +37,9 @@ impl InputLink {
         }
     }
 
-    // `full_block` blocks every real input. Otherwise the lease blocks the real keys (but the passthrough keys) and
-    // mouse buttons, and the look unless the claim passes the pointer motion on; `block_player_turn` always blocks
-    // the look. This is what the v2 manager kept from the game for an `Input` holder.
+    // `full_block` blocks every real input. Otherwise the lease blocks the real keys (but the passthrough keys), the
+    // mouse buttons and the wheel, and the look unless the claim passes the pointer motion on; `block_player_turn`
+    // always blocks the look. The wheel is blocked so the game does not scroll the hotbar under an `Input` holder.
     fn request_for(claim: &InputClaim) -> LeaseRequest {
         let passthrough: Vec<KeyCode> = claim
             .passthrough
@@ -52,9 +52,9 @@ impl InputLink {
         let blocks = if claim.full_block {
             InputBlocks::FULL
         } else if look {
-            InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS | InputBlocks::LOOK
+            InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS | InputBlocks::WHEEL | InputBlocks::LOOK
         } else {
-            InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS
+            InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS | InputBlocks::WHEEL
         };
         let mode = match claim.mode {
             ClaimMode::Exclusive => LeaseMode::Exclusive,

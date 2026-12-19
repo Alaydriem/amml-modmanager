@@ -26,13 +26,15 @@ impl ManagerInputSink {
         self.cell.route(event, now_ms).is_ok_and(|route| route.consume)
     }
 
-    /// Whether a key press another listener cancelled still goes to the host: only while the panel is open, or
-    /// when it is the manager's own chord. A cancelled press never runs a key bind.
+    /// Whether a key press another listener or an input lease cancelled still goes to the host: while the panel is
+    /// open, while a mod has a focused text field (the host gives the press to that field), or when it is the
+    /// manager's own chord. A cancelled press never runs a key bind.
     pub fn takes_cancelled(&self, vk: u32, modifiers: HostModifiers, f3: bool) -> bool {
         self.cell
             .with(|runtime| {
                 let toggle = runtime.manager().config().toggle_chord;
-                Ok(runtime.panel_open() || modifiers.chord_for(vk).with_f3(f3) == toggle)
+                let typing = runtime.manager().keyboard_owner().is_some();
+                Ok(runtime.panel_open() || typing || modifiers.chord_for(vk).with_f3(f3) == toggle)
             })
             .unwrap_or(false)
     }

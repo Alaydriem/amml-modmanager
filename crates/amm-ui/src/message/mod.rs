@@ -114,6 +114,9 @@ pub enum AmmMessage {
     KeyClashDetail,
     AKeybind,
     SuspensionDetail,
+    KeyFallback,
+    FallbackTitle,
+    FallbackDetail,
     // manager settings
     ManagerSettingsSubtitle,
     PanelTitle,
@@ -243,6 +246,9 @@ impl Message for AmmMessage {
         Self::KeyClashDetail,
         Self::AKeybind,
         Self::SuspensionDetail,
+        Self::KeyFallback,
+        Self::FallbackTitle,
+        Self::FallbackDetail,
         Self::ManagerSettingsSubtitle,
         Self::PanelTitle,
         Self::PanelToggle,
@@ -383,6 +389,11 @@ impl Message for AmmMessage {
                 "{holder} claims {capability} as exclusive. While it holds {capability}, {other} stops its shared use \
                  and its {capability} keys are blocked."
             }
+            Self::KeyFallback => "Key fallback",
+            Self::FallbackTitle => "{chord} can fall back to another keybind",
+            Self::FallbackDetail => {
+                "When {first_action} in {first} is not active, {chord} runs {second_action} in {second} instead."
+            }
             Self::ManagerSettingsSubtitle => "Stored in the manager's config.hcl",
             Self::PanelTitle => "PANEL",
             Self::PanelToggle => "Panel toggle",
@@ -463,6 +474,8 @@ impl Message for AmmMessage {
             Self::BoundTwice => Some("A clash title; {chord} is a key chord such as Ctrl+B"),
             Self::KeyClashDetail => Some("{first_action} and {second_action} are keybind names; the others are mods"),
             Self::AKeybind => Some("Stands in for a keybind name that is not known"),
+            Self::FallbackTitle => Some("A clash title; {chord} is a key chord such as Ctrl+Shift+B"),
+            Self::FallbackDetail => Some("{first_action} and {second_action} are keybind names; the others are mods"),
             Self::HeldBy => Some("A toast title; {holder} is the mod that holds the capability"),
             Self::KeyBlocked => Some("{action} is the name of the keybind that did not run"),
             _ => None,

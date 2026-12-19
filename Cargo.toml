@@ -87,3 +87,17 @@ amml-runtime = { git = "https://github.com/Alaydriem/amml.git", tag = "26.70.3" 
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+# TEMPORARY local patch until the amml WHEEL release is tagged; remove with the tag bump
+[patch."https://github.com/Alaydriem/amml.git"]
+amml-abi = { path = "../amml/loader/abi" }
+amml-api = { path = "../amml/sdk/api" }
+amml-data = { path = "../amml/derive/data" }
+amml-derive = { path = "../amml/derive/cli" }
+amml-hub = { path = "../amml/hub/node" }
+amml-hub-protocol = { path = "../amml/hub/protocol" }
+amml-i18n = { path = "../amml/i18n/runtime" }
+amml-i18n-tool = { path = "../amml/i18n/tool" }
+amml-runtime = { path = "../amml/loader/runtime" }
+amml-ui = { path = "../amml/ui/kit" }
+amml-ui-rules = { path = "../amml/ui/rules" }

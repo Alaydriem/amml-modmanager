@@ -1,7 +1,7 @@
 use crate::services::input::ChordMatcher;
 use crate::structs::descriptor::{Chord, KeyScope, KeybindDecl};
 use crate::structs::event::KeybindPhase;
-use crate::structs::input::{InputEvent, RouteContext, RouteDecision};
+use crate::structs::input::{ChordHit, InputEvent, RouteContext, RouteDecision};
 use crate::structs::registry::{ModIndex, ModMask};
 use crate::structs::toast::ToastKind;
 
@@ -181,8 +181,9 @@ impl InputRouter {
         }
     }
 
-    // The first live keybind on the chord wins. A chord whose only binds are blocked is kept from
-    // the game and names the first blocking holder.
+    // The exact chord first. With no live or blocked bind on it, the fallback levels of the chord, most held
+    // modifiers kept first: the first level with a hit fires it when exactly one of its chords has one; two or more
+    // is a tie, and nothing fires.
     fn keybind(
         &mut self,
         slot: usize,
@@ -190,6 +191,24 @@ impl InputRouter {
         ctx: &RouteContext,
         matcher: &ChordMatcher,
     ) -> Option<RouteDecision> {
+        if let Some(hit) = Self::resolve(chord, ctx, matcher) {
+            return Some(self.fire(slot, hit));
+        }
+        for level in chord.fallback_levels() {
+            let mut hits = level.chords().iter().filter_map(|candidate| Self::resolve(*candidate, ctx, matcher));
+            let Some(hit) = hits.next() else {
+                continue;
+            };
+            if hits.next().is_some() {
+                return None;
+            }
+            return Some(self.fire(slot, hit));
+        }
+        None
+    }
+
+    // The first live keybind on the chord wins. A chord whose only binds are blocked names the first blocking holder.
+    fn resolve(chord: Chord, ctx: &RouteContext, matcher: &ChordMatcher) -> Option<ChordHit> {
         let mut blocked = None;
         for (index, action) in matcher.find(chord) {
             let Some(decl) = Self::decl(ctx, index, action) else {
@@ -198,12 +217,24 @@ impl InputRouter {
             if let Some(toast) = Self::blocked_toast(ctx, index, action, decl) {
                 blocked.get_or_insert(toast);
             } else if Self::is_live(ctx, index, decl) {
-                self.bind_down[slot] = Some((index, action));
-                let keybind = Some((index, action, KeybindPhase::Pressed));
-                return Some(RouteDecision { consume_from_game: true, keybind, ..RouteDecision::default() });
+                return Some(ChordHit::Live { index, action });
             }
         }
-        blocked.map(|toast| RouteDecision { consume_from_game: true, blocked: Some(toast), ..RouteDecision::default() })
+        blocked.map(ChordHit::Blocked)
+    }
+
+    // A live hit is pressed and its release is owed; a blocked hit is kept from the game and shows its toast.
+    fn fire(&mut self, slot: usize, hit: ChordHit) -> RouteDecision {
+        match hit {
+            ChordHit::Live { index, action } => {
+                self.bind_down[slot] = Some((index, action));
+                let keybind = Some((index, action, KeybindPhase::Pressed));
+                RouteDecision { consume_from_game: true, keybind, ..RouteDecision::default() }
+            }
+            ChordHit::Blocked(toast) => {
+                RouteDecision { consume_from_game: true, blocked: Some(toast), ..RouteDecision::default() }
+            }
+        }
     }
 
     fn decl<'a>(ctx: &RouteContext<'a>, index: ModIndex, action: u16) -> Option<&'a KeybindDecl> {

@@ -185,7 +185,7 @@ impl ConflictsView {
                     out.push(PanelIntent::Action(PanelAction::SetSuspension(key, resolution)));
                 }
             }
-            ClashKind::Key { a, .. } => {
+            ClashKind::Key { a, .. } | ClashKind::Fallback { specific: a, .. } => {
                 PanelHint::show_dim(ui, &Text::message(AmmMessage::RebindOneKey));
                 if TextButton::new(ButtonKind::Outline, Text::message(AmmMessage::OpenKeybinds)).show(ui).clicked() {
                     out.push(PanelIntent::Action(PanelAction::Select(Some(a.mod_index))));
@@ -204,6 +204,7 @@ impl ConflictsView {
             ClashKind::Exclusive { a, b, .. } => (a, b),
             ClashKind::Suspension { exclusive, shared, .. } => (exclusive, shared),
             ClashKind::Key { a, b, .. } => (a.mod_index, b.mod_index),
+            ClashKind::Fallback { specific, fallback, .. } => (specific.mod_index, fallback.mod_index),
         }
     }
 
@@ -212,6 +213,7 @@ impl ConflictsView {
             ClashKind::Exclusive { .. } => (ChipTone::Warning, AmmMessage::Exclusive, Icon::Lock),
             ClashKind::Suspension { .. } => (ChipTone::Accent, AmmMessage::Suspension, Icon::Lock),
             ClashKind::Key { .. } => (ChipTone::Danger, AmmMessage::Keybind, Icon::Keyboard),
+            ClashKind::Fallback { .. } => (ChipTone::Accent, AmmMessage::KeyFallback, Icon::Keyboard),
         };
         Chip::new(ChipKind::Display(tone), Text::message(message)).icon(icon)
     }
@@ -228,6 +230,10 @@ impl ConflictsView {
             ClashKind::Key { chord, .. } => {
                 let chord = UserText::from_model(ChordText::format(chord));
                 Text::format(AmmMessage::BoundTwice, Args::new().user("chord", chord))
+            }
+            ClashKind::Fallback { chord, .. } => {
+                let chord = UserText::from_model(ChordText::format(chord));
+                Text::format(AmmMessage::FallbackTitle, Args::new().user("chord", chord))
             }
         }
     }
@@ -248,6 +254,14 @@ impl ConflictsView {
                 let args = Self::action(model, args, "second_action", b);
                 let args = ModName::arg(model, ModName::arg(model, args, "first", a.mod_index), "second", b.mod_index);
                 Text::format(AmmMessage::KeyClashDetail, args)
+            }
+            ClashKind::Fallback { chord, specific, fallback } => {
+                let args = Self::action(model, Args::new(), "first_action", specific);
+                let args = Self::action(model, args, "second_action", fallback);
+                let args = ModName::arg(model, args, "first", specific.mod_index);
+                let args = ModName::arg(model, args, "second", fallback.mod_index);
+                let chord = UserText::from_model(ChordText::format(chord));
+                Text::format(AmmMessage::FallbackDetail, args.user("chord", chord))
             }
         }
     }

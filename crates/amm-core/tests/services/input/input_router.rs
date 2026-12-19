@@ -643,3 +643,245 @@ fn a_held_keybind_is_down_until_its_release() {
     rig.route(key(KEY_P, false, CTRL));
     assert!(!rig.router.bind_held(freecam, toggle));
 }
+
+const SHIFT: Modifiers = Modifiers { ctrl: false, shift: true, alt: false };
+const ALT_SHIFT: Modifiers = Modifiers { ctrl: false, shift: true, alt: true };
+const CTRL_ALT: Modifiers = Modifiers { ctrl: true, shift: false, alt: true };
+const CTRL_SHIFT_ALT: Modifiers = Modifiers { ctrl: true, shift: true, alt: true };
+const KEY_J: u32 = 0x4A;
+const KEY_K: u32 = 0x4B;
+const VK_EQUALS: u32 = 0xBB;
+
+fn with(key: u32, ctrl: bool, shift: bool, alt: bool, f3: bool) -> Chord {
+    Chord { key, ctrl, shift, alt, f3 }
+}
+
+#[test]
+fn shift_m_fires_the_plain_m_bind() {
+    let (mut rig, _, _, minimap) = four_mods();
+
+    let decision = rig.route(key(KEY_M, true, SHIFT));
+
+    let toggle_world_map = rig.action(minimap, "toggle_world_map");
+    assert_eq!(decision.keybind, Some((minimap, toggle_world_map, KeybindPhase::Pressed)));
+    assert!(decision.consume_from_game);
+}
+
+#[test]
+fn alt_shift_k_fires_alt_k_over_plain_k() {
+    let (mut rig, _, _, minimap) = four_mods();
+    rig.rebind(&[
+        (minimap, "cycle_shadow", Chords::plain(KEY_K)),
+        (minimap, "cycle_shadow_reverse", with(KEY_K, false, false, true, false)),
+    ]);
+
+    let decision = rig.route(key(KEY_K, true, ALT_SHIFT));
+
+    let reverse = rig.action(minimap, "cycle_shadow_reverse");
+    assert_eq!(decision.keybind, Some((minimap, reverse, KeybindPhase::Pressed)));
+}
+
+#[test]
+fn ctrl_k_fires_the_exact_ctrl_k_bind_not_plain_k() {
+    let (mut rig, _, _, minimap) = four_mods();
+
+    let decision = rig.route(key(KEY_K, true, CTRL));
+
+    let reverse = rig.action(minimap, "cycle_shadow_reverse");
+    assert_eq!(decision.keybind, Some((minimap, reverse, KeybindPhase::Pressed)));
+}
+
+#[test]
+fn ctrl_shift_z_falls_back_to_ctrl_z() {
+    let (mut rig, freecam, _, _) = four_mods();
+    rig.rebind(&[(freecam, "toggle_input", Chords::ctrl(KEY_Z))]);
+
+    let decision = rig.route(key(KEY_Z, true, CTRL_SHIFT));
+
+    assert_eq!(decision.keybind, Some((freecam, rig.action(freecam, "toggle_input"), KeybindPhase::Pressed)));
+}
+
+#[test]
+fn ctrl_alt_k_with_ctrl_k_and_alt_k_bound_fires_nothing_and_passes() {
+    let (mut rig, freecam, _, minimap) = four_mods();
+    rig.rebind(&[
+        (minimap, "cycle_shadow", Chords::ctrl(KEY_K)),
+        (freecam, "clear_path", with(KEY_K, false, false, true, false)),
+    ]);
+
+    let decision = rig.route(key(KEY_K, true, CTRL_ALT));
+
+    assert_eq!(decision.keybind, None);
+    assert_eq!(decision.blocked, None);
+    assert!(!decision.consume_from_game);
+    assert!(decision.raw_targets.is_empty());
+}
+
+#[test]
+fn f3_alt_shift_j_tie_fires_nothing_and_is_kept_from_the_game() {
+    let (mut rig, _, _, minimap) = four_mods();
+    rig.rebind(&[
+        (minimap, "cycle_shadow", with(KEY_J, false, true, false, true)),
+        (minimap, "cycle_shadow_reverse", with(KEY_J, false, false, true, true)),
+    ]);
+    rig.route(key(VK_F3, true, NO_MODS));
+
+    let decision = rig.route(key(KEY_J, true, ALT_SHIFT));
+
+    assert_swallowed(decision);
+}
+
+#[test]
+fn f3_shift_m_does_not_fall_back_to_plain_m() {
+    let (mut rig, _, _, _) = four_mods();
+    rig.route(key(VK_F3, true, NO_MODS));
+
+    let decision = rig.route(key(KEY_M, true, SHIFT));
+
+    assert_swallowed(decision);
+}
+
+#[test]
+fn shift_m_does_not_fall_back_to_f3_m() {
+    let (mut rig, _, _, minimap) = four_mods();
+    rig.rebind(&[(minimap, "toggle_world_map", Chords::f3(KEY_M))]);
+
+    let decision = rig.route(key(KEY_M, true, SHIFT));
+
+    assert_eq!(decision.keybind, None);
+    assert!(!decision.consume_from_game);
+}
+
+#[test]
+fn blocked_exact_bind_gives_its_toast_and_does_not_fall_back() {
+    let (mut rig, freecam, dejavu, minimap) = four_mods();
+    rig.rebind(&[(freecam, "toggle", Chords::ctrl(KEY_P)), (minimap, "toggle_world_map", Chords::plain(KEY_P))]);
+    rig.acquire(dejavu, Capability::Camera);
+
+    let decision = rig.route(key(KEY_P, true, CTRL));
+
+    let toggle = rig.action(freecam, "toggle");
+    assert_eq!(decision.keybind, None);
+    assert_eq!(
+        decision.blocked,
+        Some(ToastKind::Blocked { capability: Capability::Camera, holder: dejavu, mod_index: freecam, action: toggle })
+    );
+}
+
+#[test]
+fn fallback_to_a_blocked_bind_gives_its_toast() {
+    let (mut rig, freecam, dejavu, _) = four_mods();
+    rig.rebind(&[(freecam, "toggle", Chords::plain(KEY_P))]);
+    rig.acquire(dejavu, Capability::Camera);
+
+    let decision = rig.route(key(KEY_P, true, SHIFT));
+
+    let toggle = rig.action(freecam, "toggle");
+    assert_eq!(decision.keybind, None);
+    assert_eq!(
+        decision.blocked,
+        Some(ToastKind::Blocked { capability: Capability::Camera, holder: dejavu, mod_index: freecam, action: toggle })
+    );
+    assert!(decision.consume_from_game);
+}
+
+#[test]
+fn while_held_exact_bind_not_live_lets_the_fallback_fire() {
+    let (mut rig, freecam, _, minimap) = four_mods();
+    rig.rebind(&[(freecam, "fly_forward", Chords::ctrl(VK_EQUALS)), (minimap, "zoom_in", Chords::plain(VK_EQUALS))]);
+
+    let not_held = rig.route(key(VK_EQUALS, true, CTRL));
+    rig.route(key(VK_EQUALS, false, CTRL));
+    rig.acquire(freecam, Capability::Input);
+    let held = rig.route(key(VK_EQUALS, true, CTRL));
+
+    assert_eq!(not_held.keybind, Some((minimap, rig.action(minimap, "zoom_in"), KeybindPhase::Pressed)));
+    assert_eq!(held.keybind, Some((freecam, rig.action(freecam, "fly_forward"), KeybindPhase::Pressed)));
+}
+
+#[test]
+fn ctrl_pressed_with_shift_held_fires_the_plain_ctrl_bind() {
+    let (mut rig, freecam, _, _) = four_mods();
+    rig.acquire(freecam, Capability::Input);
+
+    let decision = rig.route(key(VK_CONTROL, true, CTRL_SHIFT));
+
+    assert_eq!(decision.keybind, Some((freecam, rig.action(freecam, "fly_fast"), KeybindPhase::Pressed)));
+}
+
+#[test]
+fn fallback_release_after_shift_is_let_go_goes_to_the_same_bind() {
+    let (mut rig, _, _, minimap) = four_mods();
+    let toggle_world_map = rig.action(minimap, "toggle_world_map");
+
+    rig.route(key(KEY_M, true, SHIFT));
+    let up = rig.route(key(KEY_M, false, NO_MODS));
+
+    assert_eq!(up.keybind, Some((minimap, toggle_world_map, KeybindPhase::Released)));
+    assert!(up.consume_from_game);
+}
+
+#[test]
+fn fallback_repeat_goes_to_the_same_bind() {
+    let (mut rig, _, _, minimap) = four_mods();
+    let toggle_world_map = rig.action(minimap, "toggle_world_map");
+
+    rig.route(key(KEY_M, true, SHIFT));
+    let held = rig.route(repeat(KEY_M, NO_MODS));
+
+    assert_eq!(held.keybind, Some((minimap, toggle_world_map, KeybindPhase::Repeat)));
+}
+
+#[test]
+fn focused_text_field_gets_shift_m_as_raw_and_no_bind_fires() {
+    let (mut rig, freecam, _, _) = four_mods();
+    rig.keyboard_owner = Some(freecam);
+
+    let decision = rig.route(key(KEY_M, true, SHIFT));
+
+    assert_eq!(decision.keybind, None);
+    assert_eq!(decision.raw_targets, mask(&[freecam]));
+}
+
+#[test]
+fn panel_open_takes_shift_m_and_no_bind_fires() {
+    let (mut rig, _, _, _) = four_mods();
+    rig.panel_open = true;
+
+    let decision = rig.route(key(KEY_M, true, SHIFT));
+
+    assert!(decision.to_panel);
+    assert_eq!(decision.keybind, None);
+}
+
+#[test]
+fn toggle_chord_with_alt_added_does_not_toggle_the_panel() {
+    let (mut rig, _, _, minimap) = four_mods();
+
+    let decision = rig.route(key(KEY_M, true, CTRL_SHIFT_ALT));
+
+    assert!(!decision.toggle_panel);
+    assert_eq!(decision.keybind, Some((minimap, rig.action(minimap, "toggle_minimap"), KeybindPhase::Pressed)));
+}
+
+#[test]
+fn f3_shift_k_falls_back_to_the_f3_k_bind() {
+    let (mut rig, _, _, minimap) = four_mods();
+    rig.rebind(&[(minimap, "cycle_shadow", Chords::f3(KEY_K))]);
+    rig.route(key(VK_F3, true, NO_MODS));
+
+    let decision = rig.route(key(KEY_K, true, SHIFT));
+
+    assert_eq!(decision.keybind, Some((minimap, rig.action(minimap, "cycle_shadow"), KeybindPhase::Pressed)));
+}
+
+#[test]
+fn alt_gr_fires_the_plain_alt_bind() {
+    const VK_MENU: u32 = 0x12;
+    let (mut rig, _, _, minimap) = four_mods();
+    rig.rebind(&[(minimap, "toggle_world_map", Chords::plain(VK_MENU))]);
+
+    let decision = rig.route(key(VK_MENU, true, CTRL_ALT));
+
+    assert_eq!(decision.keybind, Some((minimap, rig.action(minimap, "toggle_world_map"), KeybindPhase::Pressed)));
+}

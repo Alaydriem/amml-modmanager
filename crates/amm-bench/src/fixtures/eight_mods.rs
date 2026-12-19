@@ -22,6 +22,8 @@ pub struct EightMods {
 impl EightMods {
     pub const VK_B: u32 = 0x42;
     pub const VK_Q: u32 = 0x51;
+    // minimap binds M with no modifier and Ctrl+M
+    pub const VK_PLAIN: u32 = 0x4D;
     const SYNTHETIC: usize = 4;
     const BINDS_PER_SYNTHETIC: usize = 6;
     const DRAIN_EVERY: u64 = 64;
@@ -57,8 +59,12 @@ impl EightMods {
     /// One key event through the router, with Ctrl held. The event queues are drained every few calls, so a
     /// queue does not sit full and drop.
     pub fn route_key(&mut self, vk: u32, down: bool, now_ms: u64) -> RouteDecision {
-        let event =
-            InputEvent::Key { vk, down, repeat: false, mods: Modifiers { ctrl: true, shift: false, alt: false } };
+        self.route_key_with(vk, down, Modifiers { ctrl: true, shift: false, alt: false }, now_ms)
+    }
+
+    /// One key event through the router, with `mods` held. The event queues are drained every few calls.
+    pub fn route_key_with(&mut self, vk: u32, down: bool, mods: Modifiers, now_ms: u64) -> RouteDecision {
+        let event = InputEvent::Key { vk, down, repeat: false, mods };
         let decision = self.manager.route(&event, now_ms);
         self.toggles += 1;
         if self.toggles.is_multiple_of(Self::DRAIN_EVERY) {
