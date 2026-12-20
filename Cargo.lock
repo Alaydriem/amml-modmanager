@@ -40,7 +40,7 @@ dependencies = [
 
 [[package]]
 name = "amm-abi"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-core",
  "amml-api",
@@ -49,7 +49,7 @@ dependencies = [
 
 [[package]]
 name = "amm-amml"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-abi",
  "amm-core",
@@ -66,7 +66,7 @@ dependencies = [
 
 [[package]]
 name = "amm-bench"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-abi",
  "amm-client",
@@ -84,7 +84,7 @@ dependencies = [
 
 [[package]]
 name = "amm-client"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-abi",
  "amm-client",
@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "amm-core"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-core",
  "amml-abi",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "amm-e2e"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-abi",
  "amm-client",
@@ -158,7 +158,7 @@ dependencies = [
 
 [[package]]
 name = "amm-ffi"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-abi",
  "amm-client",
@@ -187,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "amm-hub"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amml-hub",
  "amml-hub-protocol",
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "amm-overlay"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-abi",
  "amm-ffi",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "amm-probe"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-abi",
  "amm-amml",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "amm-store"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-core",
  "chrono",
@@ -246,7 +246,7 @@ dependencies = [
 
 [[package]]
 name = "amm-ui"
-version = "26.70.3"
+version = "26.71.0"
 dependencies = [
  "amm-core",
  "amml-i18n",
@@ -263,11 +263,13 @@ dependencies = [
 
 [[package]]
 name = "amml-abi"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 
 [[package]]
 name = "amml-api"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "amml-abi",
  "amml-runtime",
@@ -277,7 +279,8 @@ dependencies = [
 
 [[package]]
 name = "amml-data"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "hcl-rs",
  "pelite",
@@ -287,7 +290,8 @@ dependencies = [
 
 [[package]]
 name = "amml-derive"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "amml-data",
  "clap",
@@ -301,7 +305,8 @@ dependencies = [
 
 [[package]]
 name = "amml-hub"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "amml-hub-protocol",
  "anyhow",
@@ -325,7 +330,8 @@ dependencies = [
 
 [[package]]
 name = "amml-hub-protocol"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "serde",
  "serde_json",
@@ -334,7 +340,8 @@ dependencies = [
 
 [[package]]
 name = "amml-i18n"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "curia",
  "icu_locale_core",
@@ -347,7 +354,8 @@ dependencies = [
 
 [[package]]
 name = "amml-i18n-tool"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "amml-i18n",
  "icu_locale_core",
@@ -359,7 +367,8 @@ dependencies = [
 
 [[package]]
 name = "amml-runtime"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "amml-abi",
  "amml-data",
@@ -372,7 +381,8 @@ dependencies = [
 
 [[package]]
 name = "amml-ui"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "amml-i18n",
  "curia",
@@ -381,7 +391,8 @@ dependencies = [
 
 [[package]]
 name = "amml-ui-rules"
-version = "26.70.3"
+version = "26.71.1"
+source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 
 [[package]]
 name = "android-activity"
