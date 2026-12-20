@@ -6,10 +6,10 @@ use amml_api::{ApiError, Registry};
 
 use super::{
     amm_acquire, amm_bind_down, amm_chord_text, amm_config_document, amm_game_picture, amm_held_by_other, amm_holder,
-    amm_hub_close, amm_hub_open, amm_hub_register_route, amm_hub_register_tool, amm_locale, amm_panel_open,
-    amm_poll_events, amm_register, amm_register_menu_entry, amm_release, amm_render_size, amm_set_callbacks,
-    amm_set_cursor_mode, amm_set_game_viewport, amm_set_icon, amm_set_render_size, amm_set_setting, amm_texture_budget,
-    amm_unregister, amm_update_menu_entry,
+    amm_hub_close, amm_hub_open, amm_hub_register_route, amm_hub_register_tool, amm_input_lease, amm_locale,
+    amm_panel_open, amm_poll_events, amm_register, amm_register_menu_entry, amm_release, amm_render_size,
+    amm_set_callbacks, amm_set_cursor_mode, amm_set_game_viewport, amm_set_icon, amm_set_render_size, amm_set_setting,
+    amm_texture_budget, amm_unregister, amm_update_menu_entry,
 };
 
 static CORE: AmmCoreTable = AmmCoreTable {
@@ -57,6 +57,7 @@ static LEASES: AmmLeasesTable = AmmLeasesTable {
     release: Some(amm_release),
     holder: Some(amm_holder),
     held_by_other: Some(amm_held_by_other),
+    input_lease: Some(amm_input_lease),
 };
 
 static HUB: AmmHubTable = AmmHubTable {

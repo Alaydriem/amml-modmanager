@@ -11,9 +11,11 @@ use crate::structs::toast::ToastKind;
 /// that got the press even after that mod lost its lease, and a key pressed while the panel was
 /// open never reaches a mod. A press on the manager's menu button goes to the manager's pass, and so does
 /// its release. While a mod has a focused text field, that mod gets every key press as a raw event and no
-/// keybind runs, except the manager toggle chord and the open panel. F3 is a modifier the router tracks
+/// keybind runs, except the manager toggle chord and the open panel. While a mod holds `Input` exclusively, only that
+/// mod's keybinds match a key, the fallback levels included. F3 is a modifier the router tracks
 /// itself: while it is down, every other key's chord has `f3` set, and F3 and any key with no F3 bind are kept
-/// from the game and from every mod. Game input leases are the loader's, so no mod gets keys here as an input holder.
+/// from the game and from every mod. Game input leases are the loader's: an input holder gets no raw keys here, only
+/// its key binds.
 /// `route` does not allocate.
 pub struct InputRouter {
     slots: ModMask,
@@ -208,9 +210,13 @@ impl InputRouter {
     }
 
     // The first live keybind on the chord wins. A chord whose only binds are blocked names the first blocking holder.
+    // While a mod holds `Input` exclusively, only that mod's keybinds count.
     fn resolve(chord: Chord, ctx: &RouteContext, matcher: &ChordMatcher) -> Option<ChordHit> {
         let mut blocked = None;
         for (index, action) in matcher.find(chord) {
+            if ctx.input_holder.is_some_and(|holder| holder != index) {
+                continue;
+            }
             let Some(decl) = Self::decl(ctx, index, action) else {
                 continue;
             };

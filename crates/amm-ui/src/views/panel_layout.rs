@@ -7,7 +7,8 @@ use egui::{Rect, Sense, Ui, UiBuilder, pos2, vec2};
 use crate::model::{PanelController, PanelIntent, PanelModel, PanelPage};
 use crate::runtime::IconTextures;
 use crate::views::{
-    ConflictsView, CornerRowView, HeaderView, KeybindsPage, ManagerSettingsView, ModDetailView, ModListView, ToastsView,
+    ConflictsView, CornerRowView, HeaderView, InstanceLabelView, KeybindsPage, ManagerSettingsView, ModDetailView,
+    ModListView, ToastsView,
 };
 
 /// One pass of the manager's own UI over the whole screen: the panel when it is open, the toasts,
@@ -42,7 +43,10 @@ impl PanelLayout {
             panel = Some(Self::panel_rect(screen));
         }
         let corner = if model.menu_button_visible() { CornerRowView::show(ui, screen, model, out) } else { None };
-        ToastsView::show(ui.ctx(), screen, panel, corner, model);
+        // the toasts stay clear of the row and of the instance label above it
+        let label = corner.and_then(|row| InstanceLabelView::show(ui, row, model));
+        let corner_block = corner.map(|row| label.map_or(row, |label| row.union(label)));
+        ToastsView::show(ui.ctx(), screen, panel, corner_block, model);
         corner
     }
 

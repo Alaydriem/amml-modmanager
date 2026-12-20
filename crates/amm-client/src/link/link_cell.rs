@@ -262,7 +262,23 @@ impl LinkCell {
             (shared.input.take_holds(), shared.input.take_lease())
         };
         drop(holds);
-        drop(lease);
+        if lease.is_some() {
+            drop(lease);
+            self.report_input(false);
+        }
+    }
+
+    // Tells the manager whether the link holds the loader's input lease, so its key routing knows the holder. A
+    // manager without the slot or no connection is skipped.
+    fn report_input(&self, held: bool) {
+        let Ok((tables, handle)) = self.connection() else {
+            return;
+        };
+        let Some(report) = tables.leases.input_lease else {
+            return;
+        };
+        // SAFETY: input_lease takes plain values; the handle is this link's until it unregisters
+        unsafe { report(handle, u8::from(held)) };
     }
 
     /// Takes the input lease, or reports the one held: `Granted` while it is active, `Preempted` while another lease
@@ -303,7 +319,10 @@ impl LinkCell {
             (Some(error), _) => Err(error),
             // An event during the acquire took a lease first: that one is kept and reported
             (None, Some(kept)) => Ok(InputLink::outcome(kept.state()).unwrap_or(AcquireOutcome::Preempted)),
-            (None, None) => Ok(outcome),
+            (None, None) => {
+                self.report_input(outcome == AcquireOutcome::Granted);
+                Ok(outcome)
+            }
         }
     }
 
@@ -323,7 +342,11 @@ impl LinkCell {
             let mut shared = self.lock();
             shared.input_mut().ok().map(|input| (input.take_holds(), input.take_lease()))
         };
+        let had_lease = parts.as_ref().is_some_and(|(_, lease)| lease.is_some());
         drop(parts);
+        if had_lease {
+            self.report_input(false);
+        }
     }
 
     /// Holds `key` down until a call with `down = false`. A second down of a held key and an up of a key not held

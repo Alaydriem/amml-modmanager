@@ -23,6 +23,8 @@ pub enum AmmMessage {
     Version,
     UnknownMod,
     PanelToggleLabel,
+    // the start and pause screens
+    InstanceLabel,
     // capability names and their meanings
     CapabilityCamera,
     CapabilityInput,
@@ -160,6 +162,7 @@ impl Message for AmmMessage {
         Self::Version,
         Self::UnknownMod,
         Self::PanelToggleLabel,
+        Self::InstanceLabel,
         Self::CapabilityCamera,
         Self::CapabilityInput,
         Self::CapabilityHud,
@@ -293,6 +296,7 @@ impl Message for AmmMessage {
             Self::Version => "v{version}",
             Self::UnknownMod => "Unknown mod",
             Self::PanelToggleLabel => "Open/close panel",
+            Self::InstanceLabel => "AMML / {instance}",
             Self::CapabilityCamera => "Camera",
             Self::CapabilityInput => "Input",
             Self::CapabilityHud => "HUD",
@@ -443,6 +447,7 @@ impl Message for AmmMessage {
             Self::Alaydriem => Some("The studio name over the panel title; keep it as a name"),
             Self::PanelHint => Some("Follows the key chord that opens the panel, in the sidebar footer"),
             Self::Version => Some("A mod's version, as in v1.2.0"),
+            Self::InstanceLabel => Some("The running game instance, over the Mods button; {instance} is a folder name"),
             Self::CapabilityCamera
             | Self::CapabilityInput
             | Self::CapabilityHud

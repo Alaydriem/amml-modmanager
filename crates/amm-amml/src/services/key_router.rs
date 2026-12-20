@@ -8,8 +8,9 @@ use crate::types::KeyRoute;
 /// manager chord (which opens and closes the panel) and the key binds of the mods it hosts (whose `Keybind`
 /// events go to those mods). Modifiers are compared with `generic()`, so a left or right Ctrl matches a `Ctrl+...`
 /// bind; F3 comes from `Input::modifiers()`, because a `KeyInput` never carries it. A press another listener or an
-/// input lease cancelled still reaches the open panel, a focused text field and the manager chord, never a bind. The repeats and the up of a key go
-/// to the host only when its down went there. `on_key` does not allocate.
+/// input lease cancelled still reaches the open panel, a focused text field and the manager chord. It runs a bind only
+/// while a mod holds `Input` exclusively, and then only that mod's binds. The repeats and the up of a key go to the
+/// host only when its down went there. `on_key` does not allocate.
 pub struct KeyRouter {
     sink: ManagerInputSink,
     clock: ManagerClock,

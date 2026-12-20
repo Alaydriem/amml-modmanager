@@ -184,6 +184,23 @@ fn input_is_not_a_manager_lease() {
 }
 
 #[test]
+fn a_reported_input_lease_makes_the_mod_the_input_holder() {
+    let mut manager = manager();
+    let headless = register(&mut manager, HEADLESS, "headless");
+    let hud = register(&mut manager, &descriptor("hud", &[("Hud", "Shared")], ""), "hud");
+
+    manager.set_input_lease(headless, true);
+    manager.set_input_lease(hud, true);
+    let held = manager.arbiter().exclusive_holder(Capability::Input);
+    manager.set_input_lease(headless, false);
+
+    assert_eq!(held, Some(headless));
+    assert!(events(&mut manager, headless).is_empty(), "no client can read an Input lease event");
+    assert!(!manager.arbiter().holds(hud, Capability::Input), "a mod with no Input claim gets no lease");
+    assert_eq!(manager.arbiter().exclusive_holder(Capability::Input), None);
+}
+
+#[test]
 fn a_keybind_chord_is_the_stored_chord_or_the_default() {
     let mut manager = manager();
     let freecam = register(&mut manager, FREECAM, "freecam");
@@ -793,4 +810,32 @@ fn a_hud_layer_that_comes_back_does_not_keep_the_keyboard_it_wanted_before() {
     assert!(layers(&manager).iter().any(|entry| entry.mod_index == shared && entry.kind == LayerKind::Hud));
     assert!(!typed.raw_targets.contains(shared));
     assert!(!click.raw_targets.contains(shared));
+}
+
+#[test]
+fn instance_name_is_the_folder_name() {
+    let mut manager = manager();
+
+    manager.set_instance_dir(Some(Path::new(r"C:\i\1.26.71-test")));
+    assert_eq!(manager.instance_name(), Some("1.26.71-test"));
+
+    manager.set_instance_dir(Some(Path::new(r"C:\i\1.26.71-test\")));
+    assert_eq!(manager.instance_name(), Some("1.26.71-test"));
+}
+
+#[test]
+fn no_instance_dir_gives_no_instance_name() {
+    let mut manager = manager();
+
+    manager.set_instance_dir(Some(Path::new(r"C:\i\1.26.71-test")));
+    manager.set_instance_dir(None);
+    assert_eq!(manager.instance_name(), None);
+
+    manager.set_instance_dir(Some(Path::new("")));
+    assert_eq!(manager.instance_name(), None);
+}
+
+#[test]
+fn a_new_manager_has_no_instance_name() {
+    assert_eq!(manager().instance_name(), None);
 }

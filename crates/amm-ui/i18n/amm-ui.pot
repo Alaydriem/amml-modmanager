@@ -64,6 +64,11 @@ msgstr ""
 msgid "Open/close panel"
 msgstr ""
 
+#. The running game instance, over the Mods button; {instance} is a folder name
+#, python-brace-format
+msgid "AMML / {instance}"
+msgstr ""
+
 #. A capability: a part of the game that one mod may own at a time
 msgid "Camera"
 msgstr ""

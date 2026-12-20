@@ -78,6 +78,7 @@ display_name = \"Test\"\nversion = \"0.1.0\"\nauthor = \"Alaydriem\"\nconfig_pat
         release: Some(Self::release),
         holder: Some(Self::holder),
         held_by_other: Some(Self::held_by_other),
+        input_lease: Some(Self::input_lease),
     };
 
     /// A fake loader that offers every event the link listens to, the input and overlay areas the link uses, with
@@ -507,6 +508,11 @@ display_name = \"Test\"\nversion = \"0.1.0\"\nauthor = \"Alaydriem\"\nconfig_pat
         let id = Self::with(|state| state.holder_id).unwrap_or("");
         // SAFETY: the client passes a buffer with room for out_cap bytes
         unsafe { Self::copy_out(id, out_buf, out_cap) }
+    }
+
+    // Recorded as "input_lease held" or "input_lease free".
+    unsafe extern "C" fn input_lease(_: AmmHandle, held: u8) {
+        Self::record(if held != 0 { "input_lease held" } else { "input_lease free" });
     }
 
     unsafe extern "C" fn held_by_other(_: AmmHandle, capability: u8) -> u8 {

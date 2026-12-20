@@ -177,3 +177,16 @@ fn the_next_lease_takes_the_runtime_passthrough() {
     assert!(connection.game.real_key(KeyCode::W.0, true), "the descriptor's W passes again");
     connection.link.release(Capability::Input);
 }
+
+#[test]
+fn the_link_reports_its_input_lease_to_the_manager() {
+    let connection = FakeTable::link_without_frame_with(FULL_BLOCK);
+
+    connection.link.acquire(Capability::Input).unwrap();
+    connection.link.acquire(Capability::Input).unwrap();
+    connection.link.release(Capability::Input);
+    connection.link.release(Capability::Input);
+
+    let reports: Vec<&str> = FakeTable::calls().into_iter().filter(|call| call.starts_with("input_lease")).collect();
+    assert_eq!(reports, vec!["input_lease held", "input_lease free"]);
+}

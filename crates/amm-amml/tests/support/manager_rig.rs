@@ -265,6 +265,12 @@ impl ManagerRig {
         result.outcome == AmmAcquireOutcome::Granted
     }
 
+    /// Reports through the leases table that `handle` holds (`held`) or no longer holds the loader's input lease.
+    pub fn report_input_lease(&self, handle: AmmHandle, held: bool) {
+        // SAFETY: input_lease takes plain values
+        unsafe { (self.leases().input_lease.unwrap())(handle, u8::from(held)) };
+    }
+
     /// Gives `handle` the counting callbacks of `ConsumerCallbacks`.
     pub fn set_consumer_callbacks(&self, handle: AmmHandle) {
         let callbacks = super::ConsumerCallbacks::table();

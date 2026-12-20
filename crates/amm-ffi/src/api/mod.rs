@@ -18,7 +18,7 @@ pub use hub::{amm_hub_close, amm_hub_open, amm_hub_register_route, amm_hub_regis
 pub use icon::amm_set_icon;
 pub use keybinds::{amm_bind_down, amm_chord_text};
 pub use layers::{amm_set_callbacks, amm_set_cursor_mode, amm_texture_budget};
-pub use leases::{amm_acquire, amm_held_by_other, amm_holder, amm_release};
+pub use leases::{amm_acquire, amm_held_by_other, amm_holder, amm_input_lease, amm_release};
 pub use locale::amm_locale;
 pub use manager_tables::ManagerTables;
 pub use menu::{amm_register_menu_entry, amm_update_menu_entry};

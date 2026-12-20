@@ -4,6 +4,7 @@ mod corner_row;
 mod general_tab;
 mod header;
 mod hub_row;
+mod instance_label;
 mod keybinds_tab;
 mod manager_settings;
 mod mod_list;

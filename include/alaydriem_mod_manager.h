@@ -16,7 +16,7 @@
  The ABI minor version, the `MINOR` and `version` of every manager registry table. It grows when functions are added
  at the end of a table or fields at the end of a sized struct.
  */
-#define AMM_ABI_MINOR 0
+#define AMM_ABI_MINOR 1
 
 /*
  The result code of a table function.
@@ -579,7 +579,8 @@ typedef struct AmmLayersTable {
 
 /*
  The registry table `alaydriem.modmanager.leases`: the manager's capability leases, `Camera`, `Hud`, `Overlay`,
- `WorldDraw` and `RenderSize` (`AmmCapability`). Game input is not a manager lease: a mod takes it from the loader.
+ `WorldDraw` and `RenderSize` (`AmmCapability`). Game input is not a manager lease: a mod takes it from the loader
+ and reports it with `input_lease`, so the manager's key routing knows who holds it.
  Game thread unless a function says otherwise. New functions are only added at the end, with a higher minor. A null
  slot means the function is absent. After the manager is disabled `acquire` is denied with no holder and the others
  answer 0 or nothing.
@@ -608,6 +609,12 @@ typedef struct AmmLeasesTable {
    `AmmCapability` gives 0, as does a call from a frame callback (the host is busy composing the frame).
    */
   uint8_t (*held_by_other)(struct AmmHandle handle, uint8_t capability);
+  /*
+   Minor 1. The caller reports that it holds (`held` 1) or no longer holds (`held` 0) the loader's game input
+   lease of its `Input` claim. While a mod with an exclusive `Input` claim holds it, only that mod's key binds
+   run. A bad handle or a disabled manager is ignored.
+   */
+  void (*input_lease)(struct AmmHandle handle, uint8_t held);
 } AmmLeasesTable;
 
 /*

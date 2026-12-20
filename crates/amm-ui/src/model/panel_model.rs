@@ -54,6 +54,11 @@ impl<'a> PanelModel<'a> {
         self.menu_button
     }
 
+    /// The name of the running game instance, or `None` when the loader gave no instance folder.
+    pub fn instance_name(&self) -> Option<&'a str> {
+        self.manager.instance_name()
+    }
+
     /// The menu entries mods placed for the screen on top, in registration order.
     pub fn menu_entries(&self) -> impl Iterator<Item = &'a MenuEntry> + 'a {
         self.manager.menu_entries().for_screen(self.manager.menu_screen())
