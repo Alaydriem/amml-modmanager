@@ -74,7 +74,13 @@ impl RawInputBuilder {
 
     fn button(&mut self, event: &UiEvent, ppp: f32, out: &mut Vec<Event>) {
         let Some(button) = Self::pointer_button(event.key) else { return };
-        self.pointer = pos2(event.x / ppp, event.y / ppp);
+        let pos = pos2(event.x / ppp, event.y / ppp);
+        // egui tells a click from a drag by the moves between press and release. A button at a point no move reached
+        // (the game held the mouse in between) is led by a move there, as a window integration sends one.
+        if pos != self.pointer {
+            out.push(Event::PointerMoved(pos));
+        }
+        self.pointer = pos;
         if let Some(held) = self.held.get_mut(event.key as usize) {
             *held = event.down;
         }
