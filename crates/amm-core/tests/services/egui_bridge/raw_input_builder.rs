@@ -68,6 +68,44 @@ fn focus_loss_releases_held_buttons() {
     assert_eq!(raw.events.last(), Some(&Event::PointerGone));
 }
 
+// While the game holds the mouse (a camera drag), no move reaches the layers: the release comes at another point.
+// egui must see the pointer reach it first, or it takes the press and the release for a click.
+#[test]
+fn a_button_at_a_new_point_is_led_by_a_move_to_it() {
+    let mut builder = RawInputBuilder::new();
+    let mut raw = RawInput::default();
+    let press = [
+        UiEvent { x: 100.0, y: 60.0, ..event(UiEventKind::PointerMove) },
+        UiEvent { x: 100.0, y: 60.0, key: 1, down: true, ..event(UiEventKind::PointerButton) },
+    ];
+    builder.build(&frame(&press, FrameInputData::ALLOW_POINTER), &mut raw);
+    let release = [UiEvent { x: 400.0, y: 260.0, key: 1, down: false, ..event(UiEventKind::PointerButton) }];
+
+    builder.build(&frame(&release, FrameInputData::ALLOW_POINTER), &mut raw);
+
+    let at = egui::pos2(200.0, 130.0);
+    assert_eq!(raw.events.first(), Some(&Event::PointerMoved(at)), "{:?}", raw.events);
+    assert!(
+        matches!(raw.events.get(1), Some(Event::PointerButton { pos, pressed: false, .. }) if *pos == at),
+        "{:?}",
+        raw.events
+    );
+}
+
+#[test]
+fn a_button_where_the_pointer_already_is_adds_no_move() {
+    let mut builder = RawInputBuilder::new();
+    let mut raw = RawInput::default();
+    let events = [
+        UiEvent { x: 100.0, y: 60.0, ..event(UiEventKind::PointerMove) },
+        UiEvent { x: 100.0, y: 60.0, down: true, ..event(UiEventKind::PointerButton) },
+    ];
+
+    builder.build(&frame(&events, FrameInputData::ALLOW_POINTER), &mut raw);
+
+    assert_eq!(raw.events.len(), 2, "{:?}", raw.events);
+}
+
 #[test]
 fn ctrl_v_down_with_the_keyboard_allowed_records_a_paste_request() {
     let mut builder = RawInputBuilder::new();

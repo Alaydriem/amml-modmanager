@@ -63,6 +63,19 @@ pub enum ModEvent {
 }
 
 impl ModEvent {
+    /// True for a lease event about `Input`. `Input` is the loader's lease, which a mod reports to the manager, so
+    /// such an event has no ABI value and no client can read it.
+    pub fn is_input_lease(&self) -> bool {
+        matches!(
+            self,
+            ModEvent::Granted(Capability::Input)
+                | ModEvent::Revoked { capability: Capability::Input, .. }
+                | ModEvent::Suspended { capability: Capability::Input, .. }
+                | ModEvent::Resumed(Capability::Input)
+                | ModEvent::CapabilityAvailable(Capability::Input)
+        )
+    }
+
     /// True for events that a full queue must keep: keybind releases (so no bind stays down in the mod) and the lease,
     /// enable, settings, menu entry and language events, and the loader events of a link.
     pub fn is_protected(&self) -> bool {

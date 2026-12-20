@@ -22,7 +22,7 @@ use amm_core::structs::input::GameViewport;
 use amm_core::structs::input::{InputEvent, Modifiers, RouteDecision};
 use amm_core::structs::lease::AcquireOutcome;
 use amm_core::structs::manager::TextureGrant;
-use amm_core::structs::menu::MenuScreens;
+use amm_core::structs::menu::{MenuBadge, MenuEntryId, MenuScreens};
 use amm_core::structs::mesh::{GamePicture, MeshBuffers};
 use amm_core::structs::registry::{ModIndex, ModMask};
 use amm_core::structs::render::{RenderSize, RenderSizeState};
@@ -228,6 +228,11 @@ impl HostRuntime {
         }
     }
 
+    /// Names the running game instance after the folder of `instance_dir`; the start and pause screens show it.
+    pub fn set_instance_dir(&mut self, instance_dir: Option<&Path>) {
+        self.manager.set_instance_dir(instance_dir);
+    }
+
     /// The role of the hub node now, or `None` while none runs.
     pub fn hub_role(&self) -> Option<amml_hub::HubRole> {
         self.hub.as_ref().map(HubService::role)
@@ -355,6 +360,13 @@ impl HostRuntime {
     pub fn acquire(&mut self, handle: AmmHandle, cap: Capability) -> Result<AcquireOutcome, AmmStatus> {
         let index = self.index(handle)?;
         self.manager.acquire(index, cap, self.now_ms).map_err(|error| AmmStatus::from(&error))
+    }
+
+    /// The mod of `handle` holds (`held`) or no longer holds the loader's game input lease.
+    pub fn set_input_lease(&mut self, handle: AmmHandle, held: bool) -> Result<(), AmmStatus> {
+        let index = self.index(handle)?;
+        self.manager.set_input_lease(index, held);
+        Ok(())
     }
 
     pub fn held_by_other(&self, handle: AmmHandle, cap: Capability) -> Result<bool, AmmStatus> {
@@ -492,6 +504,18 @@ impl HostRuntime {
         let id =
             self.manager.register_menu_entry(index, label, mark, screens).map_err(|error| AmmStatus::from(&error))?;
         Ok(id.0)
+    }
+
+    /// Sets the detail line and the badge of entry `id` of the mod with `handle`.
+    pub fn update_menu_entry(
+        &mut self,
+        handle: AmmHandle,
+        id: u16,
+        detail: &str,
+        badge: Option<MenuBadge>,
+    ) -> Result<(), AmmStatus> {
+        let index = self.index(handle)?;
+        self.manager.update_menu_entry(index, MenuEntryId(id), detail, badge).map_err(|error| AmmStatus::from(&error))
     }
 
     /// The language code, read by the mod with `handle`. That mod now gets `LocaleChanged`.

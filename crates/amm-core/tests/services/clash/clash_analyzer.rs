@@ -374,3 +374,166 @@ fn key_clashes_stop_at_the_cap_when_every_bind_shares_one_chord() {
     assert_eq!(report.conflicts.len(), ClashAnalyzer::MAX_KEY_CLASHES);
     assert!(report.truncated);
 }
+
+const KEY_D: u32 = 0x44;
+const KEY_J: u32 = 0x4A;
+const KEY_K: u32 = 0x4B;
+const VK_EQUALS: u32 = 0xBB;
+
+fn with(key: u32, ctrl: bool, shift: bool, alt: bool, f3: bool) -> Chord {
+    Chord { key, ctrl, shift, alt, f3 }
+}
+
+fn fallbacks(report: &ClashReport) -> Vec<ClashKind> {
+    report
+        .interactions
+        .iter()
+        .map(|clash| clash.kind)
+        .filter(|kind| matches!(kind, ClashKind::Fallback { .. }))
+        .collect()
+}
+
+#[test]
+fn plain_equals_and_other_mods_ctrl_equals_are_a_fallback_interaction() {
+    let (registry, ix) = registry_of(vec![
+        descriptor(
+            "alpha",
+            Vec::new(),
+            vec![bind("zoom_in", chord(VK_EQUALS, false), Capability::Hud, KeyScope::Global)],
+        ),
+        descriptor(
+            "beta",
+            Vec::new(),
+            vec![bind("bigger", chord(VK_EQUALS, true), Capability::Overlay, KeyScope::WhileHeld)],
+        ),
+    ]);
+
+    let report = analyze_defaults(&registry, &ResolutionBook::new());
+
+    assert!(report.conflicts.is_empty());
+    assert_eq!(
+        fallbacks(&report),
+        vec![ClashKind::Fallback {
+            chord: chord(VK_EQUALS, true),
+            specific: BindRef { mod_index: ix[1], action: 0 },
+            fallback: BindRef { mod_index: ix[0], action: 0 },
+        }]
+    );
+    assert!(!report.interactions[0].reviewed);
+    assert!(report.interactions[0].kind.involves(ix[0]));
+    assert!(report.interactions[0].kind.involves(ix[1]));
+    assert_eq!(report.badge_count(ix[0]), 0);
+    assert_eq!(report.badge_count(ix[1]), 0);
+}
+
+#[test]
+fn same_mod_k_and_ctrl_k_are_not_reported() {
+    let (registry, _) = registry_of(vec![descriptor(
+        "alpha",
+        Vec::new(),
+        vec![
+            bind("cycle", chord(KEY_K, false), Capability::Hud, KeyScope::Global),
+            bind("reverse", chord(KEY_K, true), Capability::Hud, KeyScope::WhileHeld),
+        ],
+    )]);
+
+    let report = analyze_defaults(&registry, &ResolutionBook::new());
+
+    assert!(fallbacks(&report).is_empty());
+}
+
+#[test]
+fn different_f3_is_not_reported() {
+    let (registry, _) = registry_of(vec![
+        descriptor("alpha", Vec::new(), vec![bind("go", chord(KEY_K, false), Capability::Hud, KeyScope::Global)]),
+        descriptor(
+            "beta",
+            Vec::new(),
+            vec![bind("go", with(KEY_K, true, false, false, true), Capability::Overlay, KeyScope::WhileHeld)],
+        ),
+    ]);
+
+    let report = analyze_defaults(&registry, &ResolutionBook::new());
+
+    assert!(fallbacks(&report).is_empty());
+}
+
+#[test]
+fn different_keys_are_not_reported() {
+    let (registry, _) = registry_of(vec![
+        descriptor("alpha", Vec::new(), vec![bind("go", chord(KEY_K, false), Capability::Hud, KeyScope::Global)]),
+        descriptor("beta", Vec::new(), vec![bind("go", chord(KEY_J, true), Capability::Overlay, KeyScope::WhileHeld)]),
+    ]);
+
+    let report = analyze_defaults(&registry, &ResolutionBook::new());
+
+    assert!(fallbacks(&report).is_empty());
+}
+
+#[test]
+fn while_held_specific_on_exclusive_input_over_a_global_fallback_is_reported() {
+    let (registry, ix) = registry_of(vec![
+        descriptor(
+            "alpha",
+            Vec::new(),
+            vec![bind("toggle", chord(KEY_A, false), Capability::Overlay, KeyScope::Global)],
+        ),
+        descriptor(
+            "beta",
+            vec![claim(Capability::Input, ClaimMode::Exclusive)],
+            vec![bind("move", chord(KEY_A, true), Capability::Input, KeyScope::WhileHeld)],
+        ),
+    ]);
+
+    let report = analyze_defaults(&registry, &ResolutionBook::new());
+
+    assert_eq!(
+        fallbacks(&report),
+        vec![ClashKind::Fallback {
+            chord: chord(KEY_A, true),
+            specific: BindRef { mod_index: ix[1], action: 0 },
+            fallback: BindRef { mod_index: ix[0], action: 0 },
+        }]
+    );
+}
+
+#[test]
+fn global_specific_alt_d_over_a_while_held_d_is_not_reported() {
+    let alt_d = with(KEY_D, false, false, true, false);
+    let (registry, _) = registry_of(vec![
+        descriptor("hotbar", Vec::new(), vec![bind("rotate_up", alt_d, Capability::Input, KeyScope::Global)]),
+        descriptor(
+            "freecam",
+            vec![claim(Capability::Input, ClaimMode::Shared)],
+            vec![bind("fly_right", chord(KEY_D, false), Capability::Input, KeyScope::WhileHeld)],
+        ),
+    ]);
+
+    let report = analyze_defaults(&registry, &ResolutionBook::new());
+
+    assert!(fallbacks(&report).is_empty());
+}
+
+#[test]
+fn fallback_entries_stop_at_the_bound_and_set_truncated() {
+    // sixteen mods: one per Ctrl/Shift/Alt set and half of 256 keys, so each key has 19 fallback pairs, 4864 in all
+    let descriptors: Vec<Descriptor> = (0..16u32)
+        .map(|n| {
+            let (set, half) = (n % 8, n / 8);
+            let keybinds = (0..128u32)
+                .map(|b| {
+                    let key = with(0x1000 + half * 128 + b, set & 1 != 0, set & 2 != 0, set & 4 != 0, false);
+                    bind(&format!("a{b}"), key, Capability::Overlay, KeyScope::WhileHeld)
+                })
+                .collect();
+            descriptor(&format!("mod{n}"), Vec::new(), keybinds)
+        })
+        .collect();
+    let (registry, _) = registry_of(descriptors);
+
+    let report = analyze_defaults(&registry, &ResolutionBook::new());
+
+    assert!(report.conflicts.is_empty());
+    assert_eq!(fallbacks(&report).len(), ClashAnalyzer::MAX_KEY_CLASHES);
+    assert!(report.truncated);
+}

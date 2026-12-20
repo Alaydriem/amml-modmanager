@@ -4,7 +4,8 @@ use crate::structs::registry::ModIndex;
 
 /// One bounded `EventQueue` per mod slot, and a global sequence counter. The sequence starts at 1
 /// and grows by one per push, so a lower number was pushed earlier. An index past `max_mods` has no
-/// queue: a push to it is ignored and `queue_mut` returns an empty one-slot sink.
+/// queue: a push to it is ignored and `queue_mut` returns an empty one-slot sink. A lease event about `Input` is
+/// never queued (`ModEvent::is_input_lease`).
 pub struct EventHub {
     queues: Vec<EventQueue>,
     last_sequence: Vec<u64>,
@@ -24,6 +25,9 @@ impl EventHub {
 
     pub fn push(&mut self, index: ModIndex, event: ModEvent) {
         let slot = usize::from(index.0);
+        if event.is_input_lease() {
+            return;
+        }
         let Some(queue) = self.queues.get_mut(slot) else {
             return;
         };

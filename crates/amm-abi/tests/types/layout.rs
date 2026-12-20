@@ -29,7 +29,7 @@ fn table_sizes_are_pinned() {
     assert_eq!(size_of::<AmmSettingsTable>(), HEADER + 2 * SLOT);
     assert_eq!(size_of::<AmmKeybindsTable>(), HEADER + 2 * SLOT);
     assert_eq!(size_of::<AmmLayersTable>(), HEADER + 7 * SLOT);
-    assert_eq!(size_of::<AmmLeasesTable>(), HEADER + 4 * SLOT);
+    assert_eq!(size_of::<AmmLeasesTable>(), HEADER + 5 * SLOT);
 }
 
 /// The slot order of each table is the contract a consumer built at another time reads: a slot keeps its offset for
@@ -59,13 +59,14 @@ fn table_slot_offsets_are_stable() {
         offset_of!(AmmLeasesTable, release),
         offset_of!(AmmLeasesTable, holder),
         offset_of!(AmmLeasesTable, held_by_other),
+        offset_of!(AmmLeasesTable, input_lease),
     ];
     let settings = [offset_of!(AmmSettingsTable, config_document), offset_of!(AmmSettingsTable, set_setting)];
     let keybinds = [offset_of!(AmmKeybindsTable, chord_text), offset_of!(AmmKeybindsTable, bind_down)];
     let expected = |slots: usize| (0..slots).map(|slot| HEADER + slot * SLOT).collect::<Vec<_>>();
     assert_eq!(core.to_vec(), expected(7));
     assert_eq!(layers.to_vec(), expected(7));
-    assert_eq!(leases.to_vec(), expected(4));
+    assert_eq!(leases.to_vec(), expected(5));
     assert_eq!(settings.to_vec(), expected(2));
     assert_eq!(keybinds.to_vec(), expected(2));
 }
@@ -95,8 +96,8 @@ fn the_tables_are_provided_under_their_names_at_the_abi_version() {
         (AmmLayersTable::MAJOR, AmmLayersTable::MINOR),
         (AmmLeasesTable::MAJOR, AmmLeasesTable::MINOR),
     ];
-    assert_eq!(versions, [(3, 0); 5]);
-    assert_eq!((AMM_ABI_MAJOR, AMM_ABI_MINOR), (3, 0));
+    assert_eq!(versions, [(3, 1); 5]);
+    assert_eq!((AMM_ABI_MAJOR, AMM_ABI_MINOR), (3, 1));
 }
 
 /// The value of every variant of every enum that crosses the boundary. These bytes are a contract between a mod and a

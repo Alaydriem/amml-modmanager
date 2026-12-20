@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use amm_core::config::ManagerConfig;
+use amm_core::errors::ManagerError;
 use amm_core::services::manager::ManagerService;
 use amm_core::structs::event::ModEvent;
 use amm_core::structs::frame::MenuScreen;
@@ -65,4 +66,19 @@ fn unregister_drops_the_mods_entries() {
 #[test]
 fn menu_entry_clicked_survives_a_full_queue() {
     assert!(ModEvent::MenuEntryClicked { entry: 1 }.is_protected());
+}
+
+#[test]
+fn update_menu_entry_changes_the_entry_of_a_registered_mod_only() {
+    let mut manager = manager();
+    let dejavu = register(&mut manager, DEJAVU, "dejavu");
+    let id = manager.register_menu_entry(dejavu, "Dejavu", "DV", MenuScreens::START).unwrap_or_else(|e| panic!("{e}"));
+
+    let known = manager.update_menu_entry(dejavu, id, "6 replays", None);
+    let unknown = manager.update_menu_entry(ModIndex(9), id, "6 replays", None);
+
+    let detail = manager.menu_entries().for_screen(MenuScreen::Start).map(|entry| entry.detail.clone()).next();
+    assert_eq!(known, Ok(()));
+    assert_eq!(unknown, Err(ManagerError::UnknownMod));
+    assert_eq!(detail.as_deref(), Some("6 replays"));
 }

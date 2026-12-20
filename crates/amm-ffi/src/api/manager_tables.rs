@@ -1,14 +1,15 @@
 use amm_abi::types::{
-    AMM_ABI_MINOR, AmmCoreTable, AmmHubTable, AmmKeybindsTable, AmmLayersTable, AmmLeasesTable, AmmSettingsTable,
+    AMM_ABI_MINOR, AmmCoreTable, AmmHubTable, AmmKeybindsTable, AmmLayersTable, AmmLeasesTable, AmmMenuTable,
+    AmmSettingsTable,
 };
 use amml_api::{ApiError, Registry};
 
 use super::{
     amm_acquire, amm_bind_down, amm_chord_text, amm_config_document, amm_game_picture, amm_held_by_other, amm_holder,
-    amm_hub_close, amm_hub_open, amm_hub_register_route, amm_hub_register_tool, amm_locale, amm_panel_open,
-    amm_poll_events, amm_register, amm_register_menu_entry, amm_release, amm_render_size, amm_set_callbacks,
-    amm_set_cursor_mode, amm_set_game_viewport, amm_set_icon, amm_set_render_size, amm_set_setting, amm_texture_budget,
-    amm_unregister,
+    amm_hub_close, amm_hub_open, amm_hub_register_route, amm_hub_register_tool, amm_input_lease, amm_locale,
+    amm_panel_open, amm_poll_events, amm_register, amm_register_menu_entry, amm_release, amm_render_size,
+    amm_set_callbacks, amm_set_cursor_mode, amm_set_game_viewport, amm_set_icon, amm_set_render_size, amm_set_setting,
+    amm_texture_budget, amm_unregister, amm_update_menu_entry,
 };
 
 static CORE: AmmCoreTable = AmmCoreTable {
@@ -56,6 +57,7 @@ static LEASES: AmmLeasesTable = AmmLeasesTable {
     release: Some(amm_release),
     holder: Some(amm_holder),
     held_by_other: Some(amm_held_by_other),
+    input_lease: Some(amm_input_lease),
 };
 
 static HUB: AmmHubTable = AmmHubTable {
@@ -67,7 +69,13 @@ static HUB: AmmHubTable = AmmHubTable {
     close: Some(amm_hub_close),
 };
 
-/// The six registry tables of the manager. They are statics of the manager DLL, which the loader never unmaps, so a
+static MENU: AmmMenuTable = AmmMenuTable {
+    size: size_of::<AmmMenuTable>() as u32,
+    version: AMM_ABI_MINOR,
+    update_menu_entry: Some(amm_update_menu_entry),
+};
+
+/// The seven registry tables of the manager. They are statics of the manager DLL, which the loader never unmaps, so a
 /// consumer can read them for the life of the process; after `HostRuntime::disable_tables` every function refuses.
 pub struct ManagerTables;
 
@@ -78,8 +86,9 @@ impl ManagerTables {
     pub const LAYERS: &'static AmmLayersTable = &LAYERS;
     pub const LEASES: &'static AmmLeasesTable = &LEASES;
     pub const HUB: &'static AmmHubTable = &HUB;
+    pub const MENU: &'static AmmMenuTable = &MENU;
 
-    /// Provides the six tables, core first and the hub last. Legal only in the mod's `load` or `enable`. The first refusal stops it:
+    /// Provides the seven tables, core first, then the hub and the menu table, which a consumer may do without. Legal only in the mod's `load` or `enable`. The first refusal stops it:
     /// `Refused` when another mod holds a name at this major, as a second copy of the manager would.
     pub fn provide_all(registry: &Registry) -> Result<(), ApiError> {
         registry.provide(Self::CORE)?;
@@ -87,6 +96,7 @@ impl ManagerTables {
         registry.provide(Self::KEYBINDS)?;
         registry.provide(Self::LAYERS)?;
         registry.provide(Self::LEASES)?;
-        registry.provide(Self::HUB)
+        registry.provide(Self::HUB)?;
+        registry.provide(Self::MENU)
     }
 }

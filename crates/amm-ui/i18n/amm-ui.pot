@@ -64,6 +64,11 @@ msgstr ""
 msgid "Open/close panel"
 msgstr ""
 
+#. The running game instance, over the Mods button; {instance} is a folder name
+#, python-brace-format
+msgid "AMML / {instance}"
+msgstr ""
+
 #. A capability: a part of the game that one mod may own at a time
 msgid "Camera"
 msgstr ""
@@ -378,6 +383,19 @@ msgstr ""
 
 #, python-brace-format
 msgid "{holder} claims {capability} as exclusive. While it holds {capability}, {other} stops its shared use and its {capability} keys are blocked."
+msgstr ""
+
+msgid "Key fallback"
+msgstr ""
+
+#. A clash title; {chord} is a key chord such as Ctrl+Shift+B
+#, python-brace-format
+msgid "{chord} can fall back to another keybind"
+msgstr ""
+
+#. {first_action} and {second_action} are keybind names; the others are mods
+#, python-brace-format
+msgid "When {first_action} in {first} is not active, {chord} runs {second_action} in {second} instead."
 msgstr ""
 
 msgid "Stored in the manager's config.hcl"

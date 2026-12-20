@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::errors::ChordError;
 use crate::services::settings::ChordText;
+use crate::structs::descriptor::FallbackLevels;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(try_from = "String", into = "String")]
@@ -20,6 +21,11 @@ impl Chord {
     /// This chord with F3 held or not. F3 is never its own modifier.
     pub fn with_f3(self, held: bool) -> Self {
         Self { f3: held && self.key != Self::F3, ..self }
+    }
+
+    /// The chords to try when this one has no bind, by level: most of the held Ctrl, Shift and Alt kept first.
+    pub fn fallback_levels(self) -> FallbackLevels {
+        FallbackLevels::new(self)
     }
 }
 

@@ -25,6 +25,7 @@ impl Scene {
     const DENIED_MS: u64 = 1_000;
     const BLOCKED_MS: u64 = 3_500;
     const KEY_P: u32 = 0x50;
+    const INSTANCE_DIR: &str = r"C:\instances\1.26.71-test";
     const MINIMAP: &str = include_str!("../../fixtures/minimap_settings.hcl");
     const FREECAM: &str = include_str!("../../../amm-core/fixtures/four_mods/freecam.hcl");
     const LEVELS: &str = include_str!("../../../amm-core/fixtures/four_mods/levels.hcl");
@@ -55,6 +56,7 @@ impl Scene {
         manager.edit_draft(minimap, "map.radius", hcl::Value::from(12), 0).map_err(fail)?;
         manager.edit_draft(minimap, "map.shape", hcl::Value::from("circle"), 0).map_err(fail)?;
         manager.set_icon(freecam, Some(Self::icon())).map_err(fail)?;
+        manager.set_instance_dir(Some(Path::new(Self::INSTANCE_DIR)));
         manager.set_panel_open(true);
         let freecam_cycle_mode = Self::action(&manager, freecam, "cycle_mode")?;
         Ok(Self { manager, minimap, freecam, freecam_cycle_mode })

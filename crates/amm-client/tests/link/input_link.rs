@@ -54,8 +54,21 @@ fn the_request_follows_the_claim_flags() {
     assert!(!full.preempt);
     let Some(look_passes) = look_passes else { panic!("no request for the shared claim") };
     assert_eq!(look_passes.mode, LeaseMode::Shared);
-    assert_eq!(look_passes.blocks, InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS);
+    assert_eq!(look_passes.blocks, InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS | InputBlocks::WHEEL);
     assert!(none.is_none());
+}
+
+#[test]
+fn the_input_lease_keeps_the_real_wheel_from_the_game() {
+    let connection = FakeTable::link_without_frame_with(LOOK_PASSES);
+
+    assert_eq!(connection.link.acquire(Capability::Input), Ok(AcquireOutcome::Granted));
+    let held = connection.game.real_wheel(1.0);
+    connection.link.release(Capability::Input);
+    let released = connection.game.real_wheel(1.0);
+
+    assert!(!held, "the wheel does not reach the game while the mod holds Input");
+    assert!(released, "the wheel reaches the game after the release");
 }
 
 #[test]
@@ -128,12 +141,15 @@ fn a_runtime_passthrough_replaces_the_descriptors_until_cleared() {
     let mut link = InputLink::new(Some(&claim_of(KEYS_PASS)));
     let Some(descriptor) = link.request() else { panic!("no request") };
     assert_eq!(descriptor.passthrough, &[KeyCode::W, KeyCode::ESCAPE][..]);
-    assert_eq!(descriptor.blocks, InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS);
+    assert_eq!(descriptor.blocks, InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS | InputBlocks::WHEEL);
 
     link.set_passthrough(Some((&ESCAPE_ONLY, false)));
     let Some(narrowed) = link.request() else { panic!("no request") };
     assert_eq!(narrowed.passthrough, &[KeyCode::ESCAPE][..]);
-    assert_eq!(narrowed.blocks, InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS | InputBlocks::LOOK);
+    assert_eq!(
+        narrowed.blocks,
+        InputBlocks::KEYS | InputBlocks::MOUSE_BUTTONS | InputBlocks::WHEEL | InputBlocks::LOOK
+    );
     assert_eq!(narrowed.mode, descriptor.mode);
 
     link.set_passthrough(None);
@@ -160,4 +176,17 @@ fn the_next_lease_takes_the_runtime_passthrough() {
     assert_eq!(connection.link.acquire(Capability::Input), Ok(AcquireOutcome::Granted));
     assert!(connection.game.real_key(KeyCode::W.0, true), "the descriptor's W passes again");
     connection.link.release(Capability::Input);
+}
+
+#[test]
+fn the_link_reports_its_input_lease_to_the_manager() {
+    let connection = FakeTable::link_without_frame_with(FULL_BLOCK);
+
+    connection.link.acquire(Capability::Input).unwrap();
+    connection.link.acquire(Capability::Input).unwrap();
+    connection.link.release(Capability::Input);
+    connection.link.release(Capability::Input);
+
+    let reports: Vec<&str> = FakeTable::calls().into_iter().filter(|call| call.starts_with("input_lease")).collect();
+    assert_eq!(reports, vec!["input_lease held", "input_lease free"]);
 }

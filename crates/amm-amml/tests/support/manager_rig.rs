@@ -34,6 +34,7 @@ impl ManagerRig {
     pub const LCONTROL: u16 = 0xA2;
     pub const LSHIFT: u16 = 0xA0;
     pub const G: u16 = 0x47;
+    pub const BACKSPACE: u16 = 0x08;
 
     /// A rig that offers every event and area the manager uses. Nothing is loaded yet.
     pub fn new() -> Self {
@@ -264,9 +265,23 @@ impl ManagerRig {
         result.outcome == AmmAcquireOutcome::Granted
     }
 
+    /// Reports through the leases table that `handle` holds (`held`) or no longer holds the loader's input lease.
+    pub fn report_input_lease(&self, handle: AmmHandle, held: bool) {
+        // SAFETY: input_lease takes plain values
+        unsafe { (self.leases().input_lease.unwrap())(handle, u8::from(held)) };
+    }
+
     /// Gives `handle` the counting callbacks of `ConsumerCallbacks`.
     pub fn set_consumer_callbacks(&self, handle: AmmHandle) {
         let callbacks = super::ConsumerCallbacks::table();
+        // SAFETY: the callbacks live for the call; the table copies them
+        let status = unsafe { (self.layers().set_callbacks.unwrap())(handle, &callbacks) };
+        assert_eq!(status, AmmStatus::Ok, "set_callbacks");
+    }
+
+    /// Gives `handle` the callbacks of `ConsumerCallbacks::typing_table`: its layer has a focused text field.
+    pub fn set_typing_callbacks(&self, handle: AmmHandle) {
+        let callbacks = super::ConsumerCallbacks::typing_table();
         // SAFETY: the callbacks live for the call; the table copies them
         let status = unsafe { (self.layers().set_callbacks.unwrap())(handle, &callbacks) };
         assert_eq!(status, AmmStatus::Ok, "set_callbacks");

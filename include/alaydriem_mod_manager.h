@@ -16,7 +16,7 @@
  The ABI minor version, the `MINOR` and `version` of every manager registry table. It grows when functions are added
  at the end of a table or fields at the end of a sized struct.
  */
-#define AMM_ABI_MINOR 0
+#define AMM_ABI_MINOR 1
 
 /*
  The result code of a table function.
@@ -177,6 +177,24 @@ enum AmmCursorShape
 };
 #ifndef __cplusplus
 typedef uint8_t AmmCursorShape;
+#endif // __cplusplus
+
+/*
+ The colour of a menu entry's badge, as the `badge_tone` field of `AmmMenuStyle` carries it. A value a manager does
+ not know is `InvalidArgument`, so a later tone is only used with a manager that has it.
+ */
+enum AmmMenuBadgeTone
+#ifdef __cplusplus
+  : uint32_t
+#endif // __cplusplus
+ {
+  AMM_MENU_BADGE_TONE_ACCENT = 0,
+  AMM_MENU_BADGE_TONE_SUCCESS = 1,
+  AMM_MENU_BADGE_TONE_WARNING = 2,
+  AMM_MENU_BADGE_TONE_DANGER = 3,
+};
+#ifndef __cplusplus
+typedef uint32_t AmmMenuBadgeTone;
 #endif // __cplusplus
 
 /*
@@ -561,7 +579,8 @@ typedef struct AmmLayersTable {
 
 /*
  The registry table `alaydriem.modmanager.leases`: the manager's capability leases, `Camera`, `Hud`, `Overlay`,
- `WorldDraw` and `RenderSize` (`AmmCapability`). Game input is not a manager lease: a mod takes it from the loader.
+ `WorldDraw` and `RenderSize` (`AmmCapability`). Game input is not a manager lease: a mod takes it from the loader
+ and reports it with `input_lease`, so the manager's key routing knows who holds it.
  Game thread unless a function says otherwise. New functions are only added at the end, with a higher minor. A null
  slot means the function is absent. After the manager is disabled `acquire` is denied with no holder and the others
  answer 0 or nothing.
@@ -590,6 +609,12 @@ typedef struct AmmLeasesTable {
    `AmmCapability` gives 0, as does a call from a frame callback (the host is busy composing the frame).
    */
   uint8_t (*held_by_other)(struct AmmHandle handle, uint8_t capability);
+  /*
+   Minor 1. The caller reports that it holds (`held` 1) or no longer holds (`held` 0) the loader's game input
+   lease of its `Input` claim. While a mod with an exclusive `Input` claim holds it, only that mod's key binds
+   run. A bad handle or a disabled manager is ignored.
+   */
+  void (*input_lease)(struct AmmHandle handle, uint8_t held);
 } AmmLeasesTable;
 
 /*
@@ -661,5 +686,42 @@ typedef struct AmmHubTable {
    */
   AmmStatus (*close)(struct AmmHubOwner owner);
 } AmmHubTable;
+
+/*
+ How a mod wants its menu entry to look: a detail line under the label and a badge at the right. `size` is
+ `size_of` the struct the mod was built with; the manager reads only that many bytes, and fields a later minor
+ version adds go after `badge_len`. `detail` and `badge` are UTF-8 of their lengths in bytes, valid only for the
+ call; a length of 0 means none, and the pointer may then be null. `badge_tone` is an `AmmMenuBadgeTone` value,
+ read when `badge_len` is above 0.
+ */
+typedef struct AmmMenuStyle {
+  uint32_t size;
+  uint32_t badge_tone;
+  const uint8_t *detail;
+  uintptr_t detail_len;
+  const uint8_t *badge;
+  uintptr_t badge_len;
+} AmmMenuStyle;
+
+/*
+ The registry table `alaydriem.modmanager.menu`: how a mod's menu entry looks. It is optional: a manager without it
+ still has the core table's label-only entry, and a mod that finds no menu table keeps that entry. New functions are
+ only added at the end, with a higher minor. A null slot means the function is absent. Game thread. After the
+ manager is disabled every function answers `Disabled`.
+ */
+typedef struct AmmMenuTable {
+  uint32_t size;
+  uint32_t version;
+  /*
+   Sets the detail line and the badge of entry `id` of the mod, replacing what it had; a style with no texts
+   clears both. The entry is one `register_menu_entry` of the core table gave. A detail of more than 24
+   characters, a badge text of more than 16, a `badge_tone` the manager does not know, a `size` below the 3.0
+   style, text that is not UTF-8 and an id the mod has no entry for are `InvalidArgument`; a null `style` is
+   `NullPointer`. A refused call changes nothing. Not for every frame: call it when the text changes.
+   */
+  AmmStatus (*update_menu_entry)(struct AmmHandle handle,
+                                 uint16_t id,
+                                 const struct AmmMenuStyle *style);
+} AmmMenuTable;
 
 #endif  /* ALAYDRIEM_MOD_MANAGER_H */

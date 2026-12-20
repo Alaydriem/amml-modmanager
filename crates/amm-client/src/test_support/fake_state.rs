@@ -6,7 +6,7 @@ use amm_core::structs::lease::AcquireOutcome;
 use amm_core::structs::manager::TextureGrant;
 use amm_core::traits::AbiSized;
 
-use super::SettingCall;
+use super::{MenuUpdate, SettingCall};
 
 /// What the five fake manager tables recorded, and what they answer with. A test sets the answers before the call
 /// and reads the records after it. The records grow with every call; a test makes few calls, so they have no bound.
@@ -41,6 +41,9 @@ pub struct FakeState {
     // (label, mark, screens) of each `register_menu_entry` call, and the id it answers with
     pub menu_entries: Vec<(String, String, u8)>,
     pub menu_entry_id: u16,
+    // each `update_menu_entry` call, and the status it answers with
+    pub menu_updates: Vec<MenuUpdate>,
+    pub menu_update_status: AmmStatus,
     // The language code `locale` answers with; empty is English
     pub locale: &'static str,
     // The length in bytes of each `set_icon` call, and the status it answers with
@@ -84,6 +87,8 @@ impl FakeState {
             texture_grant: TextureGrant { bytes: 0, count: 0 },
             menu_entries: Vec::new(),
             menu_entry_id: 1,
+            menu_updates: Vec::new(),
+            menu_update_status: AmmStatus::Ok,
             locale: "",
             icon_calls: Vec::new(),
             icon_status: AmmStatus::Ok,

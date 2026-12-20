@@ -115,6 +115,7 @@ impl ManagerLifecycle {
             ApiError::Loader(AmmlStatus::FAILED)
         })?;
         let _ = self.cell.with(|runtime| {
+            runtime.set_instance_dir(paths.game_dir.as_deref());
             runtime.start_hub(paths.game_dir.as_deref());
             Ok(())
         });

@@ -58,6 +58,11 @@ The panel shows the address on the Manager settings page, with a button that cop
 Rust mods use the `amm-client` crate (`ManagerLink`) and describe their settings, keybinds and claims in a
 `descriptor.hcl`. The C interface is in [`include/alaydriem_mod_manager.h`](./include/alaydriem_mod_manager.h).
 
+A keybind also fires when the player holds Ctrl, Shift or Alt that it does not name, if no bind matches the exact
+keys. The most specific bind wins; two equally specific binds fire nothing. F3 is never added or dropped: an F3 chord
+falls back only to another F3 bind. So a bind on a plain key that types a character (`M`, `` ` ``, `=`) also fires on
+its Shift character in game chat: such a mod must ignore its keybind while the game does not have the mouse captured.
+
 A mod shows its own icon in the panel with `ManagerLink::set_icon_file` (a PNG, 1 to 256 px on each side). Without
 one, the panel shows the first letter of the mod name.
 

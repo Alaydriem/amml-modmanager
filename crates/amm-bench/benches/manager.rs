@@ -2,6 +2,7 @@ use std::hint::black_box;
 use std::time::Duration;
 
 use amm_bench::fixtures::{BenchHost, ChordTable, EightMods, HolderRoute};
+use amm_core::structs::input::Modifiers;
 use criterion::{Criterion, criterion_group, criterion_main};
 
 const CLIENTS: usize = 4;
@@ -24,6 +25,19 @@ fn route_event(c: &mut Criterion) {
         b.iter(|| {
             down = !down;
             black_box(mods.route_key(black_box(EightMods::VK_Q), down, 0))
+        })
+    });
+    let all = Modifiers { ctrl: true, shift: true, alt: true };
+    group.bench_function("fallback_hit", |b| {
+        b.iter(|| {
+            down = !down;
+            black_box(mods.route_key_with(black_box(EightMods::VK_PLAIN), down, all, 0))
+        })
+    });
+    group.bench_function("fallback_miss", |b| {
+        b.iter(|| {
+            down = !down;
+            black_box(mods.route_key_with(black_box(EightMods::VK_Q), down, all, 0))
         })
     });
     group.finish();

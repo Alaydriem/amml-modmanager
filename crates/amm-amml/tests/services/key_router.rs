@@ -1,7 +1,8 @@
+use amm_abi::types::AmmCapability;
 use amml_api::amml_abi::KeyInput;
 use amml_api::{Cancel, HookOrder, InputBlocks, KeyCode, LeaseMode, LeaseRequest};
 
-use crate::support::{Descriptors, ManagerRig};
+use crate::support::{ConsumerCallbacks, Descriptors, ManagerRig, WarpSurface};
 
 // The phase of a pressed key bind in a `Keybind` event.
 const PRESSED: u8 = 0;
@@ -105,6 +106,49 @@ fn a_cancelled_key_reaches_the_manager_chord_but_never_a_bind() {
 }
 
 #[test]
+fn a_key_an_input_lease_blocks_reaches_the_focused_text_field() {
+    let rig = ManagerRig::new();
+    rig.start();
+    let consumer = rig.register(&Descriptors::overlay_and_size("consumer"));
+    rig.set_typing_callbacks(consumer);
+    assert!(rig.acquire(consumer, AmmCapability::Overlay));
+    // the consumer's exclusive input: the loader raises every real key already cancelled
+    let request =
+        LeaseRequest { mode: LeaseMode::Exclusive, blocks: InputBlocks::KEYS, passthrough: &[], preempt: false };
+    let lease = rig.fake.ctx().input().acquire(request).unwrap();
+    let surface = WarpSurface::new(1280, 720);
+    rig.present(surface.surface(1));
+
+    let game_got_backspace = rig.key(ManagerRig::BACKSPACE, true);
+    rig.present(surface.surface(1));
+
+    assert!(!game_got_backspace);
+    assert_eq!(ConsumerCallbacks::keys_down(), vec![u32::from(ManagerRig::BACKSPACE)]);
+    drop(lease);
+}
+
+#[test]
+fn a_key_an_input_lease_blocks_runs_no_bind_while_a_text_field_has_focus() {
+    let rig = ManagerRig::new();
+    rig.start();
+    let typist = rig.register(&Descriptors::overlay_and_size("typist"));
+    rig.set_typing_callbacks(typist);
+    assert!(rig.acquire(typist, AmmCapability::Overlay));
+    let other = rig.register(&Descriptors::with_bind("other", "G"));
+    let request =
+        LeaseRequest { mode: LeaseMode::Exclusive, blocks: InputBlocks::KEYS, passthrough: &[], preempt: false };
+    let lease = rig.fake.ctx().input().acquire(request).unwrap();
+    let surface = WarpSurface::new(1280, 720);
+    rig.present(surface.surface(1));
+
+    rig.key(ManagerRig::G, true);
+    rig.key(ManagerRig::G, false);
+
+    assert!(rig.keybinds(other).is_empty());
+    drop(lease);
+}
+
+#[test]
 fn an_injected_key_is_not_routed() {
     let rig = ManagerRig::new();
     rig.start();
@@ -118,4 +162,64 @@ fn an_injected_key_is_not_routed() {
     assert_eq!(rig.fake.injected(), vec!["key 0x47 down".to_string()]);
     assert!(rig.keybinds(consumer).is_empty());
     drop(hold);
+}
+
+// The holder's exclusive input: the loader raises every real key already cancelled.
+fn exclusive_keys_lease(rig: &ManagerRig) -> amml_api::InputLease {
+    let request =
+        LeaseRequest { mode: LeaseMode::Exclusive, blocks: InputBlocks::KEYS, passthrough: &[], preempt: false };
+    rig.fake.ctx().input().acquire(request).unwrap()
+}
+
+#[test]
+fn a_key_the_holders_lease_cancels_runs_the_holders_bind() {
+    let rig = ManagerRig::new();
+    rig.start();
+    let holder = rig.register(&Descriptors::input_holder_with_bind("holder", "G"));
+    rig.report_input_lease(holder, true);
+    let lease = exclusive_keys_lease(&rig);
+
+    let game_got_g = rig.key(ManagerRig::G, true);
+    rig.key(ManagerRig::G, false);
+
+    assert!(!game_got_g);
+    assert_eq!(rig.keybinds(holder), vec![(0, PRESSED), (0, RELEASED)]);
+    drop(lease);
+}
+
+#[test]
+fn a_key_the_holders_lease_cancels_runs_no_other_mods_bind() {
+    let rig = ManagerRig::new();
+    rig.start();
+    let other = rig.register(&Descriptors::with_bind("other", "G"));
+    let holder = rig.register(&Descriptors::input_holder_with_bind("holder", "G"));
+    rig.report_input_lease(holder, true);
+    let lease = exclusive_keys_lease(&rig);
+
+    rig.key(ManagerRig::G, true);
+    rig.key(ManagerRig::G, false);
+
+    assert!(rig.keybinds(other).is_empty());
+    assert_eq!(rig.keybinds(holder), vec![(0, PRESSED), (0, RELEASED)]);
+    drop(lease);
+}
+
+#[test]
+fn a_focused_text_field_still_takes_a_cancelled_key_before_the_holders_bind() {
+    let rig = ManagerRig::new();
+    rig.start();
+    let holder = rig.register(&Descriptors::input_holder_with_bind("holder", "G"));
+    rig.set_typing_callbacks(holder);
+    assert!(rig.acquire(holder, AmmCapability::Overlay));
+    rig.report_input_lease(holder, true);
+    let lease = exclusive_keys_lease(&rig);
+    let surface = WarpSurface::new(1280, 720);
+    rig.present(surface.surface(1));
+
+    rig.key(ManagerRig::G, true);
+    rig.present(surface.surface(1));
+
+    assert_eq!(ConsumerCallbacks::keys_down(), vec![u32::from(ManagerRig::G)]);
+    assert!(rig.keybinds(holder).is_empty());
+    drop(lease);
 }

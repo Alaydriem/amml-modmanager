@@ -90,6 +90,62 @@ impl ClashAnalyzer {
             self.compare_run(registry, start, run, limit);
             start += run;
         }
+        self.find_fallback_overlaps(registry);
+    }
+
+    // The sorted buffer keeps each key's chords together, so every fallback pair is inside one same-key run.
+    fn find_fallback_overlaps(&mut self, registry: &ModRegistry) {
+        let limit = self.report.interactions.len() + Self::MAX_KEY_CLASHES;
+        let mut start = 0;
+        while start < self.sorted.len() {
+            let key = self.sorted[start].0.key;
+            let run = self.sorted[start..].iter().take_while(|(next, _)| next.key == key).count();
+            if !self.compare_fallbacks(registry, start, run, limit) {
+                return;
+            }
+            start += run;
+        }
+    }
+
+    // False once the bound is reached.
+    fn compare_fallbacks(&mut self, registry: &ModRegistry, start: usize, run: usize, limit: usize) -> bool {
+        for i in start..start + run {
+            for j in start..start + run {
+                let (chord, specific) = self.sorted[i];
+                let (fallback_chord, fallback) = self.sorted[j];
+                if specific.mod_index == fallback.mod_index
+                    || !Self::covers(fallback_chord, chord)
+                    || !Self::can_fall_back(registry, specific)
+                {
+                    continue;
+                }
+                if self.report.interactions.len() >= limit {
+                    self.report.truncated = true;
+                    return false;
+                }
+                self.report
+                    .interactions
+                    .push(Clash { kind: ClashKind::Fallback { chord, specific, fallback }, reviewed: false });
+            }
+        }
+        true
+    }
+
+    // A Global bind always resolves to live or blocked, so only a WhileHeld bind that is not held lets its chord
+    // fall back.
+    fn can_fall_back(registry: &ModRegistry, specific: BindRef) -> bool {
+        Self::decl(registry, specific).is_some_and(|decl| decl.scope == KeyScope::WhileHeld)
+    }
+
+    // Whether a press of `specific` can fall back to `fallback`: same key and F3, and a strict subset of its
+    // Ctrl, Shift and Alt.
+    fn covers(fallback: Chord, specific: Chord) -> bool {
+        fallback != specific
+            && fallback.key == specific.key
+            && fallback.f3 == specific.f3
+            && (!fallback.ctrl || specific.ctrl)
+            && (!fallback.shift || specific.shift)
+            && (!fallback.alt || specific.alt)
     }
 
     fn compare_run(&mut self, registry: &ModRegistry, start: usize, run: usize, limit: usize) {

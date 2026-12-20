@@ -1,7 +1,10 @@
 use std::io::Read;
 use std::path::Path;
 
-use amm_abi::types::{AmmCapability, AmmHandle, AmmRenderSize, AmmRenderSizeState, AmmStatus};
+use amm_abi::types::{
+    AmmCapability, AmmHandle, AmmMenuBadgeTone, AmmMenuStyle, AmmMenuTable, AmmRenderSize, AmmRenderSizeState,
+    AmmStatus,
+};
 use amm_core::errors::LinkError;
 use amm_core::services::icon::IconDecoder;
 use amm_core::structs::capture::ScreenshotLayers;
@@ -9,7 +12,7 @@ use amm_core::structs::descriptor::{Capability, Descriptor};
 use amm_core::structs::event::ModEvent;
 use amm_core::structs::lease::AcquireOutcome;
 use amm_core::structs::manager::TextureGrant;
-use amm_core::structs::menu::{MenuEntryId, MenuScreens};
+use amm_core::structs::menu::{MenuBadgeTone, MenuEntryId, MenuScreens};
 use amm_core::structs::mesh::GamePicture;
 use amm_core::structs::render::{RenderSize, RenderSizeState};
 use amm_core::traits::AbiSized;
@@ -433,6 +436,33 @@ impl ManagerLink {
             register_menu_entry(handle, label.as_ptr(), label.len(), mark.as_ptr(), mark.len(), screens.bits(), &mut id)
         };
         Self::check(status).map(|()| Some(MenuEntryId(id)))
+    }
+
+    /// Sets the detail line (such as "6 replays") and the badge (a word and its tone, such as a red "Recording") of
+    /// this mod's menu entry `entry`; an empty `detail` and no badge clear them. Call it when the text changes, not
+    /// every frame. `Ok(true)` when the manager took it; `Ok(false)` when the manager has no menu table, which an
+    /// older manager does not, so the entry keeps its label only. A refusal is `Status`.
+    pub fn update_menu_entry(
+        &self,
+        entry: MenuEntryId,
+        detail: &str,
+        badge: Option<(&str, MenuBadgeTone)>,
+    ) -> Result<bool, LinkError> {
+        let (_, handle) = self.connection()?;
+        let registry = self.cell.ctx().registry();
+        let Some(update) = registry.require::<AmmMenuTable>().and_then(|table| table.update_menu_entry) else {
+            return Ok(false);
+        };
+        let (text, tone) = badge.unwrap_or(("", MenuBadgeTone::Accent));
+        let mut style = AmmMenuStyle::blank();
+        style.badge_tone = AmmMenuBadgeTone::from(tone) as u32;
+        style.detail = detail.as_ptr();
+        style.detail_len = detail.len();
+        style.badge = text.as_ptr();
+        style.badge_len = text.len();
+        // SAFETY: the style and the two texts it points at live for the call; the handle is this link's
+        let status = unsafe { update(handle, entry.0, &style) };
+        Self::check(status).map(|()| true)
     }
 
     /// The texture budget the manager gave this mod.

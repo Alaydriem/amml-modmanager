@@ -28,7 +28,7 @@ use crate::structs::icon::{IconEntry, ModIcon};
 use crate::structs::input::{GameViewport, InputEvent, RouteContext, RouteDecision};
 use crate::structs::lease::AcquireOutcome;
 use crate::structs::manager::{ManagedMod, TextureGrant};
-use crate::structs::menu::{MenuEntryId, MenuScreens};
+use crate::structs::menu::{MenuBadge, MenuEntryId, MenuScreens};
 use crate::structs::registry::{ModIndex, ModMask};
 use crate::structs::render::{RenderSize, RenderSizeState};
 use crate::structs::settings::{CheckedConfig, HclDocument, SettingsDraft};
@@ -78,6 +78,7 @@ pub struct ManagerService {
     next_seq: u64,
     snapshot: Arc<ArcSwap<RenderSnapshot>>,
     telemetry: Arc<Telemetry>,
+    instance_name: Option<String>,
 }
 
 impl ManagerService {
@@ -120,6 +121,7 @@ impl ManagerService {
             next_seq: 0,
             snapshot: Arc::new(ArcSwap::from_pointee(snapshot)),
             telemetry: Telemetry::new_shared(),
+            instance_name: None,
             config,
         }
     }
@@ -247,6 +249,20 @@ impl ManagerService {
         self.publish();
     }
 
+    /// Records that the mod holds (`held`) or no longer holds the loader's game input lease, as an `Input` lease of
+    /// the arbiter. A mod with no `Input` claim gets none. It shows no toast.
+    pub fn set_input_lease(&mut self, index: ModIndex, held: bool) {
+        if self.registry.get(index).is_none_or(|registered| !registered.enabled) {
+            return;
+        }
+        if held {
+            self.arbiter.acquire(&self.registry, &self.config.resolutions, index, Capability::Input, &mut self.hub);
+        } else {
+            self.arbiter.release(index, Capability::Input, &mut self.hub);
+        }
+        self.publish();
+    }
+
     /// True when a mod other than `index` holds an active lease on `cap`. Through the table it is answered on the
     /// game thread; from a frame callback the host is busy and the answer is false.
     pub fn held_by_other(&self, index: ModIndex, cap: Capability) -> bool {
@@ -343,6 +359,7 @@ impl ManagerService {
             keyboard_owner: self.keyboard_owner(),
             over_menu_button: self.panel.over_menu_button(),
             over_game_viewport: self.game_viewport_at(self.panel.pointer()).is_some(),
+            input_holder: self.arbiter.exclusive_holder(Capability::Input),
             registry: &self.registry,
             arbiter: &self.arbiter,
             book: &self.config.resolutions,
@@ -473,6 +490,20 @@ impl ManagerService {
         self.publish();
     }
 
+    /// Takes the instance name from the game instance folder the loader gives: its last path part. No folder, or a
+    /// folder with no name, gives no name.
+    pub fn set_instance_dir(&mut self, dir: Option<&Path>) {
+        self.instance_name = dir
+            .and_then(Path::file_name)
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.is_empty());
+    }
+
+    /// The name of the running game instance, or `None` when the loader gave no instance folder.
+    pub fn instance_name(&self) -> Option<&str> {
+        self.instance_name.as_deref()
+    }
+
     /// The language code for every mod, as `config.hcl` holds it: empty for English.
     pub fn locale(&self) -> &str {
         &self.config.language
@@ -521,6 +552,20 @@ impl ManagerService {
             return Err(ManagerError::UnknownMod);
         }
         self.menu.add(index, label, mark, screens)
+    }
+
+    /// Sets the detail line and the badge of entry `id` of the mod in `index` (see `MenuEntries::update`).
+    pub fn update_menu_entry(
+        &mut self,
+        index: ModIndex,
+        id: MenuEntryId,
+        detail: &str,
+        badge: Option<MenuBadge>,
+    ) -> Result<(), ManagerError> {
+        if self.registry.get(index).is_none() {
+            return Err(ManagerError::UnknownMod);
+        }
+        self.menu.update(index, id, detail, badge)
     }
 
     /// The person clicked entry `id` of the mod in `index`: that mod gets `MenuEntryClicked`. An entry the mod no

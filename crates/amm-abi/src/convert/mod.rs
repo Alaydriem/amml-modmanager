@@ -3,6 +3,7 @@ pub mod capability;
 pub mod event;
 pub mod frame;
 pub mod log_level;
+pub mod menu_badge_tone;
 pub mod mesh;
 pub mod render_size;
 pub mod status;

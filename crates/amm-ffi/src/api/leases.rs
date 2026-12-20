@@ -27,6 +27,14 @@ pub extern "C" fn amm_release(handle: AmmHandle, capability: u8) {
     }
 }
 
+/// Leases table `input_lease`. A stale handle or a disabled manager is ignored; any `held` other than 0 is 1.
+pub extern "C" fn amm_input_lease(handle: AmmHandle, held: u8) {
+    let result = Boundary::table(|| HostCell::global().with(|runtime| runtime.set_input_lease(handle, held != 0)));
+    if let Err(status) = result {
+        curia::debug!("input lease report ignored", { status: status as i32 });
+    }
+}
+
 /// Leases table `holder`. It reads the holder book without the host lock and copies the id into the caller's buffer
 /// while it holds the book, so no pointer into the book leaves the call. A bad capability byte, no holder, a disabled
 /// manager or a null buffer with room for the id gives 0; a buffer too small for the id gets no bytes and the id length.
