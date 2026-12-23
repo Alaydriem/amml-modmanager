@@ -22,6 +22,14 @@ pub struct TestHost {
     manager_only: AtomicBool,
     /// `frame` gives one mod layer whose mesh is empty: no geometry, no texture delta, no freed id.
     blank_layer: AtomicBool,
+    /// `frame` gives the red layer without its texture delta.
+    steady: AtomicBool,
+    /// `frame` gives one mod layer that only frees a texture id.
+    freed_ids: AtomicBool,
+    /// `frame` gives a frame with no layer that frees the textures of a mod.
+    freed_owners: AtomicBool,
+    /// `frame` gives the split frame whose manager layer also frees a texture id.
+    manager_frees: AtomicBool,
     frames: AtomicU32,
     textures_lost: AtomicU32,
     skipped: AtomicU32,
@@ -31,8 +39,12 @@ pub struct TestHost {
     no_layers: AmmHostFrame,
     with_manager: AmmHostFrame,
     with_blank: AmmHostFrame,
-    _frames: [TestFrame; 5],
-    _meshes: [TestMesh; 5],
+    unchanged: AmmHostFrame,
+    with_freed_ids: AmmHostFrame,
+    with_freed_owners: AmmHostFrame,
+    with_manager_frees: AmmHostFrame,
+    _frames: [TestFrame; 8],
+    _meshes: [TestMesh; 8],
 }
 
 // SAFETY: the frames and the meshes they point into are never changed after `new`; the rest are atomics
@@ -48,6 +60,18 @@ unsafe impl OverlayHost for TestHost {
         self.frames.fetch_add(1, Ordering::SeqCst);
         if self.no_frame.load(Ordering::SeqCst) {
             return None;
+        }
+        if self.steady.load(Ordering::SeqCst) {
+            return Some(&self.unchanged);
+        }
+        if self.freed_ids.load(Ordering::SeqCst) {
+            return Some(&self.with_freed_ids);
+        }
+        if self.freed_owners.load(Ordering::SeqCst) {
+            return Some(&self.with_freed_owners);
+        }
+        if self.manager_frees.load(Ordering::SeqCst) {
+            return Some(&self.with_manager_frees);
         }
         if self.empty.load(Ordering::SeqCst) {
             return Some(&self.no_layers);
@@ -80,6 +104,7 @@ impl TestHost {
     const LEFT: [f32; 4] = [0.0, 0.0, 32.0, 64.0];
     const RIGHT: [f32; 4] = [32.0, 0.0, 64.0, 64.0];
     const WHITE_TEXTURE: u64 = 1;
+    const OTHER_TEXTURE: u64 = 9;
     const MOD_OWNER: u8 = 0;
     const SHADER_PICTURE: u8 = 2;
     const EVERYWHERE: [f32; 4] = [0.0, 0.0, 4096.0, 4096.0];
@@ -128,6 +153,20 @@ impl TestHost {
         let manager_frame = TestFrame::new(&[(AmmHostLayer::MANAGER, &right_mesh)]);
         let blank_mesh = TestMesh::default();
         let blank_frame = TestFrame::new(&[(Self::MOD_OWNER, &blank_mesh)]);
+        let mut steady_mesh = TestMesh::default();
+        steady_mesh.quad(Self::EVERYWHERE, Self::RED, Self::WHITE_TEXTURE, Self::EVERYWHERE);
+        let mut freed_mesh = TestMesh::default();
+        freed_mesh.freed.push(Self::WHITE_TEXTURE);
+        let steady_frame = TestFrame::new(&[(Self::MOD_OWNER, &steady_mesh)]);
+        let freed_frame = TestFrame::new(&[(Self::MOD_OWNER, &freed_mesh)]);
+        let unchanged = steady_frame.frame();
+        let with_freed_ids = freed_frame.frame();
+        let with_freed_owners = AmmHostFrame { freed_owners: 1 << Self::MOD_OWNER, ..AmmHostFrame::empty() };
+        let mut freeing_mesh = TestMesh::default();
+        freeing_mesh.quad(Self::RIGHT, Self::BLUE, Self::WHITE_TEXTURE, Self::EVERYWHERE);
+        freeing_mesh.freed.push(Self::OTHER_TEXTURE);
+        let freeing_frame = TestFrame::new(&[(Self::MOD_OWNER, &steady_mesh), (AmmHostLayer::MANAGER, &freeing_mesh)]);
+        let with_manager_frees = freeing_frame.frame();
         let plain = plain_frame.frame();
         let with_picture = AmmHostFrame { game_picture: true, ..picture_frame.frame() };
         let with_split = split_frame.frame();
@@ -141,6 +180,10 @@ impl TestHost {
             empty: AtomicBool::new(false),
             manager_only: AtomicBool::new(false),
             blank_layer: AtomicBool::new(false),
+            steady: AtomicBool::new(false),
+            freed_ids: AtomicBool::new(false),
+            freed_owners: AtomicBool::new(false),
+            manager_frees: AtomicBool::new(false),
             frames: AtomicU32::new(0),
             textures_lost: AtomicU32::new(0),
             skipped: AtomicU32::new(0),
@@ -150,9 +193,47 @@ impl TestHost {
             no_layers: AmmHostFrame::empty(),
             with_manager,
             with_blank,
-            _frames: [plain_frame, picture_frame, split_frame, manager_frame, blank_frame],
-            _meshes: [plain_mesh, picture_mesh, left_mesh, right_mesh, blank_mesh],
+            unchanged,
+            with_freed_ids,
+            with_freed_owners,
+            with_manager_frees,
+            _frames: [
+                plain_frame,
+                picture_frame,
+                split_frame,
+                manager_frame,
+                blank_frame,
+                steady_frame,
+                freed_frame,
+                freeing_frame,
+            ],
+            _meshes: [
+                plain_mesh,
+                picture_mesh,
+                left_mesh,
+                right_mesh,
+                blank_mesh,
+                steady_mesh,
+                freed_mesh,
+                freeing_mesh,
+            ],
         }
+    }
+
+    pub fn set_steady(&self, steady: bool) {
+        self.steady.store(steady, Ordering::SeqCst);
+    }
+
+    pub fn set_freed_ids(&self, freed: bool) {
+        self.freed_ids.store(freed, Ordering::SeqCst);
+    }
+
+    pub fn set_freed_owners(&self, freed: bool) {
+        self.freed_owners.store(freed, Ordering::SeqCst);
+    }
+
+    pub fn set_manager_frees(&self, frees: bool) {
+        self.manager_frees.store(frees, Ordering::SeqCst);
     }
 
     pub fn set_split(&self, split: bool) {

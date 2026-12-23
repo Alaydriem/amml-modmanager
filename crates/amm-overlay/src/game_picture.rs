@@ -88,7 +88,7 @@ impl GamePicture {
     }
 
     // the formats a swap chain back buffer of the game can have that a shader can sample
-    fn supported(format: DXGI_FORMAT) -> bool {
+    pub(crate) fn supported(format: DXGI_FORMAT) -> bool {
         matches!(
             format,
             DXGI_FORMAT_R8G8B8A8_UNORM
@@ -104,7 +104,7 @@ impl GamePicture {
 
     // the format the picture is made in: the loader copies into the back buffer's format or its sRGB / UNORM twin,
     // and the layer shader writes gamma-space colour, so an sRGB back buffer is read as UNORM
-    fn view_format(format: DXGI_FORMAT) -> DXGI_FORMAT {
+    pub(crate) fn view_format(format: DXGI_FORMAT) -> DXGI_FORMAT {
         match format {
             DXGI_FORMAT_R8G8B8A8_UNORM_SRGB => DXGI_FORMAT_R8G8B8A8_UNORM,
             DXGI_FORMAT_B8G8R8A8_UNORM_SRGB => DXGI_FORMAT_B8G8R8A8_UNORM,

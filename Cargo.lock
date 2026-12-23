@@ -72,6 +72,7 @@ dependencies = [
  "amm-client",
  "amm-core",
  "amm-ffi",
+ "amm-overlay",
  "amm-ui",
  "amml-api",
  "amml-ui",
@@ -80,6 +81,7 @@ dependencies = [
  "hcl-rs",
  "png",
  "tempfile",
+ "windows",
 ]
 
 [[package]]
@@ -204,10 +206,13 @@ name = "amm-overlay"
 version = "26.71.2"
 dependencies = [
  "amm-abi",
+ "amm-core",
  "amm-ffi",
  "amml-abi",
  "amml-api",
  "curia",
+ "egui",
+ "png",
  "thiserror 2.0.21",
  "windows",
 ]
@@ -264,12 +269,10 @@ dependencies = [
 [[package]]
 name = "amml-abi"
 version = "26.71.1"
-source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 
 [[package]]
 name = "amml-api"
 version = "26.71.1"
-source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "amml-abi",
  "amml-runtime",
@@ -280,7 +283,6 @@ dependencies = [
 [[package]]
 name = "amml-data"
 version = "26.71.1"
-source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "hcl-rs",
  "pelite",
@@ -291,7 +293,6 @@ dependencies = [
 [[package]]
 name = "amml-derive"
 version = "26.71.1"
-source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "amml-data",
  "clap",
@@ -368,7 +369,6 @@ dependencies = [
 [[package]]
 name = "amml-runtime"
 version = "26.71.1"
-source = "git+https://github.com/Alaydriem/amml.git?tag=26.71.1#10b56d306bf3265c4bf02c16b7d19df11e7ea415"
 dependencies = [
  "amml-abi",
  "amml-data",

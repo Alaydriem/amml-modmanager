@@ -334,6 +334,16 @@ impl ManagerRig {
         })
     }
 
+    /// `SurfaceLost` for `epoch` with `reason`.
+    pub fn lose_surface_as(&self, reason: AmmlSurfaceLoss, epoch: u64) -> FakeDispatch {
+        self.fake.raise(&mut SurfaceLost {
+            header: FakeGame::header::<SurfaceLost>(),
+            reason,
+            _reserved: [0; 7],
+            device_epoch: epoch,
+        })
+    }
+
     /// One `WindowPointer` at `client` in client pixels and `buffer` in buffer pixels.
     pub fn pointer(
         &self,

@@ -669,7 +669,9 @@ impl FrameCompositor {
         let Ok(core) = TextureDelta::try_from(delta) else {
             return false;
         };
-        let needed = u64::from(core.width) * u64::from(core.height) * 4;
+        let Some(needed) = (u64::from(core.width) * u64::from(core.height)).checked_mul(4) else {
+            return false;
+        };
         let end = u64::from(core.byte_offset) + u64::from(core.byte_len);
         end <= byte_count as u64 && u64::from(core.byte_len) >= needed
     }

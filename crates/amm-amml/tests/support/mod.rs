@@ -4,6 +4,8 @@ pub mod high_mod;
 pub mod low_mod;
 pub mod manager_dll;
 pub mod manager_rig;
+pub mod ref_count;
+pub mod warp_d3d12_surface;
 pub mod warp_surface;
 
 pub use consumer_callbacks::ConsumerCallbacks;
@@ -12,4 +14,6 @@ pub use high_mod::HighMod;
 pub use low_mod::LowMod;
 pub use manager_dll::ManagerDll;
 pub use manager_rig::ManagerRig;
+pub use ref_count::RefCount;
+pub use warp_d3d12_surface::WarpD3d12Surface;
 pub use warp_surface::WarpSurface;
