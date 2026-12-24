@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use amm_ffi::types::AmmHostFrameInput;
-use amm_overlay::SurfaceRenderer;
+use amm_overlay::{PipelineMaker, SurfaceRenderer};
 use amml_abi::{AmmlD3d12Surface, AmmlDrawSurface, AmmlSurfaceLoss, FramePresent, SurfaceLost};
 use amml_api::testing::FakeGame;
 use amml_api::{Area, FramePresentExt, HookOrder, Listener, SurfaceLostExt};
@@ -24,14 +24,14 @@ pub struct SurfaceRig {
 
 impl SurfaceRig {
     pub fn new() -> Self {
-        Self::with(None, None)
+        Self::with(None, None, PipelineMaker::new())
     }
 
     /// A rig on a loader that draws on the D3D12 path and gives `surface` to a listener that asks for the frame's
     /// list; `fake.set_prepared_d3d12` and `fake.refuse_d3d12` change the answer. A frame of that path is raised
-    /// with `d3d12_frame`.
-    pub fn d3d12(surface: AmmlD3d12Surface) -> Self {
-        Self::with(None, Some(surface))
+    /// with `d3d12_frame`. The renderer takes its pipelines from `maker`.
+    pub fn d3d12(surface: AmmlD3d12Surface, maker: PipelineMaker) -> Self {
+        Self::with(None, Some(surface), maker)
     }
 
     /// The draw surface a `FramePresent` carries on the D3D12 path: the size and format, and no object.
@@ -55,7 +55,7 @@ impl SurfaceRig {
     /// A rig on a loader that makes the surface on demand: the listener gets a waiting surface (no context, target
     /// or back buffer) and `surface` is made for it on its first ask, which the fake counts.
     pub fn on_demand(surface: AmmlDrawSurface) -> Self {
-        Self::with(Some(surface), None)
+        Self::with(Some(surface), None, PipelineMaker::new())
     }
 
     /// The surface a loader that makes it on demand lends before a listener asks: no context, target or back buffer.
@@ -68,7 +68,7 @@ impl SurfaceRig {
         }
     }
 
-    fn with(on_demand: Option<AmmlDrawSurface>, d3d12: Option<AmmlD3d12Surface>) -> Self {
+    fn with(on_demand: Option<AmmlDrawSurface>, d3d12: Option<AmmlD3d12Surface>, maker: PipelineMaker) -> Self {
         let fake = FakeGame::new();
         fake.offer::<FramePresent>();
         fake.offer::<SurfaceLost>();
@@ -82,7 +82,7 @@ impl SurfaceRig {
             fake.set_prepared_d3d12(surface);
         }
         let host = TestHost::leaked();
-        let renderer = Arc::new(Mutex::new(SurfaceRenderer::new(host)));
+        let renderer = Arc::new(Mutex::new(SurfaceRenderer::with_maker(host, maker)));
         let request = Arc::new(Mutex::new(RigRequest::Draw));
         let outcome = Arc::new(Mutex::new(None));
         let events = fake.ctx().events();

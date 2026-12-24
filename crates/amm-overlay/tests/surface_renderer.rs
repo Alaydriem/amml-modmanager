@@ -8,6 +8,7 @@ use windows::core::Interface;
 
 use super::support::WarpTarget;
 use super::support::log_capture::LogCapture;
+use super::support::pipeline_gate::PipelineGate;
 use super::support::ref_count::RefCount;
 use super::support::rig_outcome::RigOutcome;
 use super::support::surface_rig::SurfaceRig;
@@ -280,6 +281,8 @@ const PIPELINE_ERROR: &str = "overlay pipelines could not be made, no layers are
 /// A D3D12 loader over one WARP target: each `present` is the next frame, whose list is run before the call returns,
 /// so the GPU has finished every frame before the next one.
 struct D3d12Loader {
+    // before `rig`: a failed test opens it before the drop of the renderer joins the pipeline thread
+    gate: PipelineGate,
     target: WarpD3d12Target,
     rig: SurfaceRig,
     frame: u64,
@@ -290,8 +293,9 @@ struct D3d12Loader {
 impl D3d12Loader {
     fn new() -> Self {
         let target = WarpD3d12Target::new();
-        let rig = SurfaceRig::d3d12(target.lent(1, 1, 0));
-        Self { target, rig, frame: 0, runs: true }
+        let gate = PipelineGate::new();
+        let rig = SurfaceRig::d3d12(target.lent(1, 1, 0), gate.maker());
+        Self { gate, target, rig, frame: 0, runs: true }
     }
 
     fn present(&mut self) -> DrawReport {
@@ -384,8 +388,8 @@ fn the_next_epoch_can_have_the_other_path() {
 #[test]
 fn frames_are_skipped_before_the_host_until_the_pipelines_are_ready() {
     let mut loader = D3d12Loader::new();
+    loader.gate.close();
 
-    // the pipelines are made on a thread of their own, so the first present cannot have them
     let report = loader.present();
 
     assert_eq!(report, DrawReport::default());
@@ -508,6 +512,7 @@ fn a_new_format_waits_for_its_own_pipelines() {
     let skipped = loader.rig.host.skipped();
     let mut other = loader.target.lent(1, 50, 49);
     other.format = DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32;
+    loader.gate.close();
 
     let report = loader.present_as(other);
 
@@ -588,12 +593,14 @@ fn a_dropped_frame_followed_by_another_device_releases_the_pipelines_first() {
     other.clear(BLACK);
     let asked = loader.rig.host.frames();
     let lent = other.lent(2, 1, 0);
+    loader.gate.close();
 
     loader.present_as(lent);
 
     // the pipelines of the first device are not used on the second
     assert_eq!(loader.rig.host.frames(), asked);
     assert_eq!(RefCount::of(&loader.target.device), held);
+    loader.gate.open();
     let started = Instant::now();
     while loader.rig.host.frames() == asked {
         loader.present_as(lent);
@@ -608,8 +615,9 @@ fn a_dropped_frame_followed_by_another_device_releases_the_pipelines_first() {
 fn a_loss_while_pipelines_are_made_does_not_wait_and_lets_the_device_go() {
     let mut loader = D3d12Loader::new();
     let held = RefCount::of(&loader.target.device);
-    // asks for the pipelines, with nothing run between the ask and the loss
+    // asks for the pipelines, which are still being made at the loss
     loader.runs = false;
+    loader.gate.close();
     loader.present();
     assert_eq!(loader.rig.host.frames(), 0);
 
@@ -617,8 +625,10 @@ fn a_loss_while_pipelines_are_made_does_not_wait_and_lets_the_device_go() {
     loader.rig.lose(1);
     let waited = lost.elapsed();
 
-    assert!(waited < Duration::from_millis(5), "{waited:?}");
+    // a loss that waits for the thread takes as long as the gate holds it
+    assert!(waited < Duration::from_secs(1), "{waited:?}");
     assert_eq!(loader.rig.renderer().live_objects(), 0);
+    loader.gate.open();
     // the thread finishes what it makes; the frames of the next surface take and drop it
     let other = WarpTarget::new();
     let started = Instant::now();

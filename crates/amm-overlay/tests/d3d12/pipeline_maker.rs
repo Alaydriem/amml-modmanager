@@ -9,6 +9,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 };
 use windows::core::Interface;
 
+use super::super::support::pipeline_gate::PipelineGate;
 use super::super::support::ref_count::RefCount;
 use super::super::support::warp_d3d12_target::WarpD3d12Target;
 
@@ -28,14 +29,18 @@ fn until(maker: &mut PipelineMaker, device: &ID3D12Device, format: u32, done: im
 #[test]
 fn pipelines_are_made_on_another_thread() {
     let target = WarpD3d12Target::new();
-    let mut maker = PipelineMaker::new();
+    let gate = PipelineGate::new();
+    gate.close();
+    let mut maker = gate.maker();
 
     let asked = Instant::now();
     maker.ask(&target.device, RGBA);
     let waited = asked.elapsed();
 
-    assert!(waited < Duration::from_millis(5), "{waited:?}");
+    // an ask that makes them itself takes as long as the gate holds it
+    assert!(waited < Duration::from_secs(1), "{waited:?}");
     assert!(maker.ready(RGBA).is_none());
+    gate.open();
     until(&mut maker, &target.device, RGBA, |maker| maker.ready(RGBA).is_some());
     assert_eq!(maker.ready(RGBA).unwrap().format(), RGBA);
     assert!(!maker.failed());

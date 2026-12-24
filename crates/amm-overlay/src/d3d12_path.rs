@@ -4,7 +4,7 @@ use amm_ffi::types::AmmHostFrame;
 use amml_api::{DrawSurface, SurfaceLoss};
 use windows::Win32::Graphics::Direct3D12::ID3D12Device;
 
-use crate::d3d12::{D3d12GamePicture, D3d12LayerRenderer, FrameTarget};
+use crate::d3d12::{D3d12GamePicture, D3d12LayerRenderer, FrameTarget, PipelineMaker};
 use crate::draw_report::DrawReport;
 use crate::mesh_slices::MeshSlices;
 use crate::overlay_error::OverlayError;
@@ -28,10 +28,10 @@ pub(crate) struct D3d12Path {
 }
 
 impl D3d12Path {
-    pub(crate) fn new(host: &'static dyn OverlayHost) -> Self {
+    pub(crate) fn new(host: &'static dyn OverlayHost, maker: PipelineMaker) -> Self {
         Self {
             host,
-            renderer: D3d12LayerRenderer::new(),
+            renderer: D3d12LayerRenderer::with_maker(maker),
             picture: D3d12GamePicture::new(),
             device: None,
             ready_format: None,

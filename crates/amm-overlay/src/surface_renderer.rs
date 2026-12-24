@@ -3,6 +3,7 @@ use amml_api::{ComRef, DrawSurface, SurfaceLoss};
 use windows::Win32::Graphics::Direct3D11::ID3D11Device;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 
+use crate::d3d12::PipelineMaker;
 use crate::d3d12_path::D3d12Path;
 use crate::draw_pass::DrawPass;
 use crate::draw_report::DrawReport;
@@ -47,11 +48,16 @@ pub struct SurfaceRenderer {
 
 impl SurfaceRenderer {
     pub fn new(host: &'static dyn OverlayHost) -> Self {
+        Self::with_maker(host, PipelineMaker::new())
+    }
+
+    /// A renderer whose D3D12 path takes its pipelines from `maker`.
+    pub fn with_maker(host: &'static dyn OverlayHost, maker: PipelineMaker) -> Self {
         Self {
             host,
             device: None,
             renderer: None,
-            d3d12: D3d12Path::new(host),
+            d3d12: D3d12Path::new(host, maker),
             epoch: None,
             failed: false,
             picture_logged: false,

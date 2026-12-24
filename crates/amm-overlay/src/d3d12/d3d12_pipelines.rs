@@ -47,7 +47,8 @@ impl D3d12Pipelines {
     pub const TEXTURE: u32 = 1;
     pub const SAMPLER: u32 = 2;
 
-    pub(crate) fn new(device: &ID3D12Device, format: u32) -> Result<Self, OverlayError> {
+    /// The pipelines for targets of `format`, made on the calling thread.
+    pub fn new(device: &ID3D12Device, format: u32) -> Result<Self, OverlayError> {
         let root = Self::root(device)?;
         let states = LayerRenderer::PIXEL_CODE
             .iter()

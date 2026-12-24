@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError, sync_channel};
 use std::thread::JoinHandle;
 
@@ -9,11 +10,14 @@ use crate::overlay_error::OverlayError;
 // the release count at the ask, the device and the format
 type Request = (u64, ID3D12Device, u32);
 type Made = (u64, u32, Result<D3d12Pipelines, OverlayError>);
+type Make = dyn Fn(&ID3D12Device, u32) -> Result<D3d12Pipelines, OverlayError> + Send + Sync;
 
 /// Makes `D3d12Pipelines` on a thread of its own, so the render thread never waits for them: it asks each frame and
 /// takes them once they are ready. Holds the pipelines of at most `MAX_FORMATS` formats. Dropping it joins the
 /// thread.
 pub struct PipelineMaker {
+    // runs on the thread
+    make: Arc<Make>,
     requests: Option<SyncSender<Request>>,
     results: Option<Receiver<Made>>,
     thread: Option<JoinHandle<()>>,
@@ -29,7 +33,15 @@ impl PipelineMaker {
     pub const MAX_FORMATS: usize = 8;
 
     pub fn new() -> Self {
+        Self::with_make(D3d12Pipelines::new)
+    }
+
+    /// A maker that calls `make` on its thread for the pipelines of each format.
+    pub fn with_make(
+        make: impl Fn(&ID3D12Device, u32) -> Result<D3d12Pipelines, OverlayError> + Send + Sync + 'static,
+    ) -> Self {
         Self {
+            make: Arc::new(make),
             requests: None,
             results: None,
             thread: None,
@@ -133,7 +145,8 @@ impl PipelineMaker {
     fn start(&mut self) {
         let (requests, asked) = sync_channel(Self::MAX_FORMATS);
         let (made, results) = sync_channel(Self::MAX_FORMATS);
-        match std::thread::Builder::new().name("amm-pipelines".into()).spawn(move || Self::work(asked, made)) {
+        let make = self.make.clone();
+        match std::thread::Builder::new().name("amm-pipelines".into()).spawn(move || Self::work(&*make, asked, made)) {
             Ok(thread) => {
                 self.requests = Some(requests);
                 self.results = Some(results);
@@ -148,9 +161,9 @@ impl PipelineMaker {
         }
     }
 
-    fn work(requests: Receiver<Request>, made: SyncSender<Made>) {
+    fn work(make: &Make, requests: Receiver<Request>, made: SyncSender<Made>) {
         while let Ok((releases, device, format)) = requests.recv() {
-            if made.send((releases, format, D3d12Pipelines::new(&device, format))).is_err() {
+            if made.send((releases, format, make(&device, format))).is_err() {
                 break;
             }
         }

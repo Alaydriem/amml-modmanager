@@ -2,6 +2,7 @@
 
 pub mod log_capture;
 pub mod picture_diff;
+pub mod pipeline_gate;
 pub mod ref_count;
 pub mod rig_outcome;
 pub mod rig_request;

@@ -41,13 +41,12 @@ pub struct D3d12LayerRenderer {
 
 impl D3d12LayerRenderer {
     pub fn new() -> Self {
-        Self {
-            maker: PipelineMaker::new(),
-            textures: None,
-            textures_failed: false,
-            uploads: UploadRing::new(),
-            log: DrawLog::default(),
-        }
+        Self::with_maker(PipelineMaker::new())
+    }
+
+    /// A renderer that takes its pipelines from `maker`.
+    pub fn with_maker(maker: PipelineMaker) -> Self {
+        Self { maker, textures: None, textures_failed: false, uploads: UploadRing::new(), log: DrawLog::default() }
     }
 
     /// Whether a frame on `target` can be drawn: asks for the pipelines of its format and returns at once.
