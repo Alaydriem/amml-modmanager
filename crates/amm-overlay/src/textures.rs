@@ -9,6 +9,7 @@ use windows::Win32::Graphics::Direct3D11::{
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC};
 
 use crate::layer_texture::LayerTexture;
+use crate::texture_rules::TextureRules;
 
 /// The GPU textures of every layer, keyed by the owner slot and the owner's own texture id, so one mod never
 /// reaches the textures of another. Render thread only. Holds at most `MAX_TEXTURES` entries; a new texture past
@@ -25,9 +26,8 @@ pub struct TextureRegistry {
 }
 
 impl TextureRegistry {
-    pub const MAX_TEXTURES: usize = 8192;
-    pub const MANAGER_RESERVED: usize = 64;
-    const BYTES_PER_PIXEL: u32 = 4;
+    pub const MAX_TEXTURES: usize = TextureRules::MAX_TEXTURES;
+    pub const MANAGER_RESERVED: usize = TextureRules::MANAGER_RESERVED;
     const OWNER_SLOT_COUNT: u32 = 32;
     const OWNER_COUNT: usize = 256;
 
@@ -53,7 +53,7 @@ impl TextureRegistry {
         bytes: &[u8],
     ) {
         for delta in deltas {
-            let Some(pixels) = Self::pixels_of(bytes, delta) else {
+            let Some(pixels) = TextureRules::pixels_of(delta, bytes) else {
                 if owner == AmmHostLayer::MANAGER {
                     self.note_manager_refusal("delta pixels do not fit the mesh bytes", delta);
                 }
@@ -125,33 +125,18 @@ impl TextureRegistry {
         self.owners[usize::from(owner)].get(&id).map(|texture| std::slice::from_ref(&texture.view))
     }
 
-    fn pixels_of<'a>(bytes: &'a [u8], delta: &AmmTextureDelta) -> Option<&'a [u8]> {
-        if delta.width == 0 || delta.height == 0 {
-            return None;
-        }
-        let needed = u64::from(delta.width) * u64::from(delta.height) * u64::from(Self::BYTES_PER_PIXEL);
-        let end = u64::from(delta.byte_offset) + u64::from(delta.byte_len);
-        if u64::from(delta.byte_len) < needed || end > bytes.len() as u64 {
-            return None;
-        }
-        let start = delta.byte_offset as usize;
-        bytes.get(start..start + needed as usize)
-    }
-
-    // true when `owner` may add one more texture: the manager up to MAX_TEXTURES, the mods together up to
-    // MAX_TEXTURES - MANAGER_RESERVED
-    fn has_room(&self, owner: u8) -> bool {
+    // the count the texture limit of `owner` is on
+    fn held_for(&self, owner: u8) -> usize {
         if owner == AmmHostLayer::MANAGER {
-            return self.count < Self::MAX_TEXTURES;
+            return self.count;
         }
-        let mod_count = self.count - self.owners[usize::from(AmmHostLayer::MANAGER)].len();
-        mod_count < Self::MAX_TEXTURES - Self::MANAGER_RESERVED
+        self.count - self.owners[usize::from(AmmHostLayer::MANAGER)].len()
     }
 
     // a full delta is create-or-replace: after the textures are lost the owner sends it again with the same id
     fn apply_full(&mut self, device: &ID3D11Device, owner: u8, delta: &AmmTextureDelta, pixels: &[u8]) {
         let exists = self.owners[usize::from(owner)].contains_key(&delta.id);
-        if !exists && !self.has_room(owner) {
+        if !exists && !TextureRules::has_room(owner, self.held_for(owner)) {
             if owner == AmmHostLayer::MANAGER {
                 self.note_manager_refusal("texture registry is full", delta);
             }
@@ -185,9 +170,7 @@ impl TextureRegistry {
         let Some(texture) = self.owners[usize::from(owner)].get(&delta.id) else {
             return;
         };
-        if u64::from(delta.x) + u64::from(delta.width) > u64::from(texture.width)
-            || u64::from(delta.y) + u64::from(delta.height) > u64::from(texture.height)
-        {
+        if !TextureRules::fits(delta, texture.width, texture.height) {
             return;
         }
         let area = D3D11_BOX {
@@ -198,15 +181,15 @@ impl TextureRegistry {
             bottom: delta.y + delta.height,
             back: 1,
         };
-        // SAFETY: `pixels` holds `height` rows of `width * 4` bytes, as `pixels_of` checked, and the box is inside
-        // the texture, as checked above
+        // SAFETY: `pixels` holds `height` rows of `width * 4` bytes, as `TextureRules::pixels_of` checked, and the box
+        // is inside the texture, as checked above
         unsafe {
             ctx.UpdateSubresource(
                 &texture.texture,
                 0,
                 Some(&area),
                 pixels.as_ptr().cast(),
-                delta.width * Self::BYTES_PER_PIXEL,
+                delta.width * TextureRules::BYTES_PER_PIXEL,
                 0,
             );
         }
@@ -227,7 +210,7 @@ impl TextureRegistry {
         };
         let data = D3D11_SUBRESOURCE_DATA {
             pSysMem: pixels.as_ptr().cast(),
-            SysMemPitch: delta.width * Self::BYTES_PER_PIXEL,
+            SysMemPitch: delta.width * TextureRules::BYTES_PER_PIXEL,
             SysMemSlicePitch: 0,
         };
         let mut texture: Option<ID3D11Texture2D> = None;

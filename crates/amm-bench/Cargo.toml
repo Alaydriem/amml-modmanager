@@ -22,6 +22,11 @@ path = "benches/client_frame.rs"
 harness = false
 
 [[bench]]
+name = "d3d12_draw"
+path = "benches/d3d12_draw.rs"
+harness = false
+
+[[bench]]
 name = "icon"
 path = "benches/icon.rs"
 harness = false
@@ -48,6 +53,7 @@ workspace = true
 amm-abi.workspace = true
 amm-core = { workspace = true, features = ["egui"] }
 amm-ffi.workspace = true
+amm-overlay.workspace = true
 amm-client.workspace = true
 amm-ui.workspace = true
 amml-ui.workspace = true
@@ -57,6 +63,17 @@ egui.workspace = true
 tempfile.workspace = true
 # `FakeGame`, the loader the linked benches run their mods on
 amml-api = { workspace = true, features = ["test"] }
+# The WARP devices the renderers are measured on
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Direct3D12",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Security",
+  "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 criterion.workspace = true

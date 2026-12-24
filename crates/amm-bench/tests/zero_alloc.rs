@@ -3,9 +3,21 @@
 //! so the allocator does not touch any other test.
 #![allow(unsafe_code)]
 
+#[path = "../benches/support/warp_d3d12.rs"]
+mod warp_d3d12;
 mod zero_alloc_support;
 
-use amm_bench::fixtures::{BenchHost, EguiProbe, PanelRig};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use amm_bench::fixtures::{BenchHost, DrawFrames, EguiProbe, PanelRig};
+use amm_ffi::types::AmmHostFrameInput;
+use amm_overlay::SurfaceRenderer;
+use amml_api::amml_abi::{AmmlDrawSurface, FramePresent};
+use amml_api::testing::FakeGame;
+use amml_api::{Area, FramePresentExt, HookOrder};
+use warp_d3d12::WarpD3d12;
 use zero_alloc_support::ThreadAlloc;
 
 #[global_allocator]
@@ -160,4 +172,99 @@ fn panel_frames_with_steady_icons_allocate_a_constant_amount_per_frame() {
         b[0],
         a[0]
     );
+}
+
+#[test]
+fn a_steady_d3d12_frame_is_zero_alloc() {
+    let mut warp = WarpD3d12::new(DrawFrames::WIDTH, DrawFrames::HEIGHT);
+    let fake = FakeGame::new();
+    fake.offer::<FramePresent>();
+    fake.offer_area(Area::OVERLAY_SURFACE);
+    fake.offer_surface_d3d12();
+    let host: &'static DrawFrames = Box::leak(Box::new(DrawFrames::new()));
+    let mut renderer = SurfaceRenderer::new(host);
+    let measuring = Arc::new(AtomicBool::new(false));
+    let drawn = Arc::new(AtomicUsize::new(0));
+    let counts: Arc<[AtomicUsize; 3]> = Arc::default();
+    let (on, seen, total) = (Arc::clone(&measuring), Arc::clone(&drawn), Arc::clone(&counts));
+    let listener = fake.ctx().events().listen::<FramePresent>(HookOrder::NORMAL, move |event, _| {
+        let Some(surface) = event.surface() else {
+            return;
+        };
+        let size = surface.size();
+        let input = AmmHostFrameInput {
+            width: size.width,
+            height: size.height,
+            pixels_per_point: 1.0,
+            time_secs: 0.0,
+            now_ms: 0,
+            menu_screen: 0,
+            format: surface.format(),
+            client_width: size.width,
+            client_height: size.height,
+        };
+        let start = ThreadAlloc::current();
+        let report = renderer.draw_mods(&surface, &input).and(renderer.draw_manager(&surface));
+        let change = ThreadAlloc::since(start);
+        seen.store(report.drawn as usize, Ordering::Relaxed);
+        if on.load(Ordering::Relaxed) {
+            total[0].fetch_add(change.allocations, Ordering::Relaxed);
+            total[1].fetch_add(change.reallocations, Ordering::Relaxed);
+            total[2].fetch_add(change.bytes_allocated, Ordering::Relaxed);
+        }
+    });
+    assert!(listener.is_ok());
+    let present = |warp: &mut WarpD3d12| {
+        let lent = warp.lent();
+        fake.set_prepared_d3d12(lent);
+        fake.raise(&mut FramePresent {
+            header: FakeGame::header::<FramePresent>(),
+            frame_id: lent.frame,
+            sync_interval: 1,
+            flags: 0,
+            surface: AmmlDrawSurface {
+                size: AmmlDrawSurface::SIZE_V1,
+                version: 1,
+                width: lent.width,
+                height: lent.height,
+                format: lent.format,
+                wrapped: 1,
+                _reserved: [0; 3],
+                device_epoch: lent.device_epoch,
+                device: std::ptr::null_mut(),
+                context: std::ptr::null_mut(),
+                target: std::ptr::null_mut(),
+                back_buffer: std::ptr::null_mut(),
+            },
+        });
+        warp.submit();
+    };
+    let started = Instant::now();
+    while drawn.load(Ordering::Relaxed) == 0 {
+        assert!(started.elapsed() < Duration::from_secs(20), "the pipelines did not come");
+        present(&mut warp);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    for _ in 0..WARMUP_FRAMES {
+        present(&mut warp);
+    }
+    let skipped = host.skipped();
+    let lists = fake.prepare_d3d12_calls();
+
+    measuring.store(true, Ordering::Relaxed);
+    for _ in 0..MEASURED_FRAMES {
+        drawn.store(0, Ordering::Relaxed);
+        present(&mut warp);
+        assert_eq!(drawn.load(Ordering::Relaxed), DrawFrames::LAYERS);
+    }
+
+    let [allocations, reallocations, bytes] = [0, 1, 2].map(|index| counts[index].load(Ordering::Relaxed));
+    eprintln!(
+        "d3d12 frame: {allocations} allocations, {reallocations} reallocations, {bytes} bytes over \
+         {MEASURED_FRAMES} steady frames"
+    );
+    assert_eq!(host.skipped(), skipped);
+    // each frame's two passes take the list from the loader
+    assert_eq!(fake.prepare_d3d12_calls() - lists, MEASURED_FRAMES as u32);
+    assert_eq!((allocations, reallocations, bytes), (0, 0, 0), "{MEASURED_FRAMES} steady D3D12 frames allocated");
 }

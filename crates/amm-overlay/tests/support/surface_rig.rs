@@ -2,9 +2,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use amm_ffi::types::AmmHostFrameInput;
 use amm_overlay::SurfaceRenderer;
-use amml_abi::{AmmlDrawSurface, AmmlSurfaceLoss, FramePresent, SurfaceLost};
+use amml_abi::{AmmlD3d12Surface, AmmlDrawSurface, AmmlSurfaceLoss, FramePresent, SurfaceLost};
 use amml_api::testing::FakeGame;
-use amml_api::{Area, FramePresentExt, HookOrder, Listener};
+use amml_api::{Area, FramePresentExt, HookOrder, Listener, SurfaceLostExt};
 
 use super::rig_outcome::RigOutcome;
 use super::rig_request::RigRequest;
@@ -24,13 +24,38 @@ pub struct SurfaceRig {
 
 impl SurfaceRig {
     pub fn new() -> Self {
-        Self::with(None)
+        Self::with(None, None)
+    }
+
+    /// A rig on a loader that draws on the D3D12 path and gives `surface` to a listener that asks for the frame's
+    /// list; `fake.set_prepared_d3d12` and `fake.refuse_d3d12` change the answer. A frame of that path is raised
+    /// with `d3d12_frame`.
+    pub fn d3d12(surface: AmmlD3d12Surface) -> Self {
+        Self::with(None, Some(surface))
+    }
+
+    /// The draw surface a `FramePresent` carries on the D3D12 path: the size and format, and no object.
+    pub fn d3d12_frame(surface: AmmlD3d12Surface) -> AmmlDrawSurface {
+        AmmlDrawSurface {
+            size: AmmlDrawSurface::SIZE_V1,
+            version: 1,
+            width: surface.width,
+            height: surface.height,
+            format: surface.format,
+            wrapped: 1,
+            _reserved: [0; 3],
+            device_epoch: surface.device_epoch,
+            device: std::ptr::null_mut(),
+            context: std::ptr::null_mut(),
+            target: std::ptr::null_mut(),
+            back_buffer: std::ptr::null_mut(),
+        }
     }
 
     /// A rig on a loader that makes the surface on demand: the listener gets a waiting surface (no context, target
     /// or back buffer) and `surface` is made for it on its first ask, which the fake counts.
     pub fn on_demand(surface: AmmlDrawSurface) -> Self {
-        Self::with(Some(surface))
+        Self::with(Some(surface), None)
     }
 
     /// The surface a loader that makes it on demand lends before a listener asks: no context, target or back buffer.
@@ -43,7 +68,7 @@ impl SurfaceRig {
         }
     }
 
-    fn with(on_demand: Option<AmmlDrawSurface>) -> Self {
+    fn with(on_demand: Option<AmmlDrawSurface>, d3d12: Option<AmmlD3d12Surface>) -> Self {
         let fake = FakeGame::new();
         fake.offer::<FramePresent>();
         fake.offer::<SurfaceLost>();
@@ -51,6 +76,10 @@ impl SurfaceRig {
         if let Some(surface) = on_demand {
             fake.offer_surface_on_demand();
             fake.set_prepared_surface(surface);
+        }
+        if let Some(surface) = d3d12 {
+            fake.offer_surface_d3d12();
+            fake.set_prepared_d3d12(surface);
         }
         let host = TestHost::leaked();
         let renderer = Arc::new(Mutex::new(SurfaceRenderer::new(host)));
@@ -80,8 +109,11 @@ impl SurfaceRig {
             })
             .unwrap();
         let losing = renderer.clone();
-        let lost =
-            events.listen::<SurfaceLost>(HookOrder::NORMAL, move |_, _| losing.lock().unwrap().surface_lost()).unwrap();
+        let lost = events
+            .listen::<SurfaceLost>(HookOrder::NORMAL, move |event, _| {
+                losing.lock().unwrap().surface_lost(event.reason())
+            })
+            .unwrap();
         Self { fake, host, renderer, request, outcome, _present: present, _lost: lost }
     }
 
@@ -105,11 +137,16 @@ impl SurfaceRig {
         self.present(RigRequest::RefreshPicture, surface)
     }
 
-    /// Raises `SurfaceLost` for `epoch`.
+    /// Raises `SurfaceLost` for `epoch`, for a changed device.
     pub fn lose(&self, epoch: u64) {
+        self.lose_as(AmmlSurfaceLoss::DEVICE_CHANGED, epoch);
+    }
+
+    /// Raises `SurfaceLost` for `epoch` with `reason`.
+    pub fn lose_as(&self, reason: AmmlSurfaceLoss, epoch: u64) {
         self.fake.raise(&mut SurfaceLost {
             header: FakeGame::header::<SurfaceLost>(),
-            reason: AmmlSurfaceLoss::DEVICE_CHANGED,
+            reason,
             _reserved: [0; 7],
             device_epoch: epoch,
         });

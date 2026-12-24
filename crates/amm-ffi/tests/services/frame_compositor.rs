@@ -315,3 +315,18 @@ fn a_game_picture_left_out_by_the_vertex_budget_is_not_asked_for() {
 
     assert!(!frame.game_picture);
 }
+
+#[test]
+fn a_delta_whose_size_does_not_fit_64_bits_is_a_frame_failure_of_its_mod() {
+    let mut mesh = TestMesh::with_texture(1, 2);
+    // 2^31 x 2^31 x 4 bytes is 2^64
+    mesh.deltas[0].width = 1 << 31;
+    mesh.deltas[0].height = 1 << 31;
+    let mut rig = Rig::new("frame_failure_limit = 4", mesh);
+
+    for _ in 0..6 {
+        rig.runtime().frame(&INPUT);
+    }
+
+    assert_eq!(rig.state.frames.load(std::sync::atomic::Ordering::SeqCst), 4);
+}

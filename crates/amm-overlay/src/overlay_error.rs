@@ -1,7 +1,7 @@
 use amml_api::ApiError;
 
 /// Why a part of the overlay could not run: a pipeline object of `LayerRenderer::new`, or the game picture copy of
-/// `SurfaceRenderer::refresh_game_picture`.
+/// `SurfaceRenderer::refresh_game_picture`, or an object or upload of the D3D12 path.
 #[derive(Debug, thiserror::Error)]
 pub enum OverlayError {
     #[error("could not create the {object}: {source}")]
@@ -14,6 +14,10 @@ pub enum OverlayError {
     NoDevice,
     #[error("a back buffer of {width} x {height} in format {format} cannot be copied into a game picture")]
     PictureSurface { width: u32, height: u32, format: u32 },
+    #[error("the GPU still uses every upload buffer")]
+    UploadBusy,
+    #[error("every texture descriptor is taken")]
+    NoDescriptor,
     #[error("the loader did not copy the back buffer: {source}")]
     Copy {
         #[source]

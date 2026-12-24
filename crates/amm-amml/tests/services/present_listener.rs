@@ -1,11 +1,13 @@
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use amm_abi::types::AmmCapability;
-use amml_api::amml_abi::FramePresent;
+use amml_api::amml_abi::{AmmlDrawSurface, AmmlSurfaceLoss, FramePresent};
 use amml_api::{FramePresentExt, HookOrder};
+use amml_modmanager::ManagerMod;
 use amml_modmanager::services::ManagerRuntime;
 
-use crate::support::{ConsumerCallbacks, Descriptors, ManagerRig, WarpSurface};
+use crate::support::{ConsumerCallbacks, Descriptors, ManagerRig, RefCount, WarpD3d12Surface, WarpSurface};
 
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 720;
@@ -72,6 +74,29 @@ fn surface_lost_calls_textures_lost_on_consumers_once() {
 }
 
 #[test]
+fn the_loss_reason_reaches_the_renderer() {
+    let rig = ManagerRig::new();
+    rig.fake.offer_surface_d3d12();
+    let target = WarpD3d12Surface::new();
+    let held = RefCount::of(&target.device);
+    rig.fake.set_prepared_d3d12(target.lent(1));
+    rig.start();
+    let host = ManagerRuntime::get().unwrap().overlay();
+    let started = Instant::now();
+    while host.frames() == 0 {
+        rig.present(target.surface(1));
+        assert!(started.elapsed() < Duration::from_secs(20), "the pipelines did not come");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+
+    rig.lose_surface_as(AmmlSurfaceLoss::FRAME_DROPPED, 1);
+    assert!(RefCount::of(&target.device) > held, "a dropped frame keeps the pipelines");
+
+    rig.lose_surface_as(AmmlSurfaceLoss::DEVICE_CHANGED, 1);
+    assert_eq!(RefCount::of(&target.device), held);
+}
+
+#[test]
 fn each_bind_logs_overlay_bound_once() {
     let rig = ManagerRig::new();
     rig.start();
@@ -79,13 +104,13 @@ fn each_bind_logs_overlay_bound_once() {
 
     rig.present(surface.surface(1));
     rig.present(surface.surface(1));
-    let first_bind = rig.log_count("info overlay bound width=1280 height=720 wrapped=false");
+    let first_bind = rig.log_count("info overlay bound width=1280 height=720 wrapped=false path=d3d11");
     rig.lose_surface(1);
     rig.device_reset(2);
     rig.present(surface.surface(2));
 
     assert_eq!(first_bind, 1);
-    assert_eq!(rig.log_count("info overlay bound width=1280 height=720 wrapped=false"), 2);
+    assert_eq!(rig.log_count("info overlay bound width=1280 height=720 wrapped=false path=d3d11"), 2);
     assert_eq!(rig.log_count("info render device reset epoch=2"), 1);
     assert_eq!(ManagerRuntime::get().unwrap().overlay().frames(), 3);
 }
@@ -102,4 +127,41 @@ fn a_present_and_its_pace_report_run_without_a_size_forced() {
     assert!(!present.panicked);
     assert!(!presented.panicked);
     assert!(rig.fake.window_requests().is_empty());
+}
+
+#[test]
+fn a_d3d12_bind_logs_its_path() {
+    let rig = ManagerRig::new();
+    rig.fake.offer_surface_d3d12();
+    rig.start();
+    let surface = AmmlDrawSurface {
+        size: AmmlDrawSurface::SIZE_V1,
+        version: 1,
+        width: WIDTH,
+        height: HEIGHT,
+        format: 28,
+        wrapped: 1,
+        device_epoch: 1,
+        ..ManagerRig::no_surface()
+    };
+
+    let present = rig.present(surface);
+
+    assert!(!present.panicked);
+    assert_eq!(rig.log_count("info overlay bound width=1280 height=720 wrapped=true path=d3d12"), 1);
+}
+
+#[test]
+fn disable_releases_the_renderer_and_its_device() {
+    let rig = ManagerRig::new();
+    let surface = WarpSurface::new(WIDTH, HEIGHT);
+    let held = RefCount::of(&surface.device);
+    rig.start();
+    rig.toggle_panel();
+    rig.present(surface.surface(1));
+    assert!(RefCount::of(&surface.device) > held);
+
+    rig.fake.disable::<ManagerMod>();
+
+    assert_eq!(RefCount::of(&surface.device), held);
 }

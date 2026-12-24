@@ -22,6 +22,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::core::{BOOL, s};
 
 use crate::draw_report::DrawReport;
+use crate::draw_rules::DrawRules;
 use crate::game_picture::GamePicture;
 use crate::mesh_slices::MeshSlices;
 use crate::overlay_error::OverlayError;
@@ -61,12 +62,12 @@ pub struct LayerRenderer {
 }
 
 impl LayerRenderer {
-    const VERTEX_CODE: &'static [u8] = include_bytes!(concat!(env!("OUT_DIR"), "/vs_main.cso"));
+    pub(crate) const VERTEX_CODE: &'static [u8] = include_bytes!(concat!(env!("OUT_DIR"), "/vs_main.cso"));
     const MAIN_CODE: &'static [u8] = include_bytes!(concat!(env!("OUT_DIR"), "/ps_main.cso"));
     const PICTURE_CODE: &'static [u8] = include_bytes!(concat!(env!("OUT_DIR"), "/ps_picture.cso"));
     // the pixel shaders a draw command can name, by index: DrawCmd::SHADER_EGUI, SHADER_USER and SHADER_PICTURE.
     // A user texture is drawn as egui draws its own
-    const PIXEL_CODE: [&'static [u8]; 3] = [Self::MAIN_CODE, Self::MAIN_CODE, Self::PICTURE_CODE];
+    pub(crate) const PIXEL_CODE: [&'static [u8]; 3] = [Self::MAIN_CODE, Self::MAIN_CODE, Self::PICTURE_CODE];
     const SHADER_COUNT: usize = Self::PIXEL_CODE.len();
     // the vertex shader, the input layout, the blend, rasterizer and depth states, and the two samplers
     const FIXED_OBJECTS: usize = 7;
@@ -77,7 +78,7 @@ impl LayerRenderer {
     const INITIAL_INDICES: u32 = 32_768;
     const CONSTANT_FLOATS: usize = 4;
     // 16 mods at 262,144 vertices each plus the manager fit far below this; a frame past it is not drawn
-    const MAX_BUFFER_ELEMENTS: u32 = 16 * 1024 * 1024;
+    pub(crate) const MAX_BUFFER_ELEMENTS: u32 = 16 * 1024 * 1024;
 
     /// Makes the fixed pipeline objects on `device`.
     pub fn new(device: &ID3D11Device) -> Result<Self, OverlayError> {
@@ -309,7 +310,7 @@ impl LayerRenderer {
         }
         self.bind_pipeline(ctx, target, width, height);
         // SAFETY: as above
-        unsafe { self.draw_layers(ctx, layers, width, height, report) };
+        unsafe { self.draw_layers(ctx, layers, size, report) };
     }
 
     // grows only: a buffer is made again, at least twice as large, when a frame needs more than it holds
@@ -440,8 +441,7 @@ impl LayerRenderer {
         &mut self,
         ctx: &ID3D11DeviceContext,
         layers: &[AmmHostLayer],
-        width: f32,
-        height: f32,
+        size: (u32, u32),
         report: &mut DrawReport,
     ) {
         let mut index_base = 0u32;
@@ -452,7 +452,7 @@ impl LayerRenderer {
             if !mesh.usable() {
                 continue;
             }
-            self.draw_layer(ctx, layer.owner, &mesh, index_base, vertex_base, (width, height), report);
+            self.draw_layer(ctx, layer.owner, &mesh, index_base, vertex_base, size, report);
             index_base += mesh.indices.len() as u32;
             vertex_base += mesh.vertices.len() as i32;
         }
@@ -469,15 +469,15 @@ impl LayerRenderer {
         mesh: &MeshSlices<'_>,
         index_base: u32,
         vertex_base: i32,
-        size: (f32, f32),
+        size: (u32, u32),
         report: &mut DrawReport,
     ) {
         for cmd in mesh.cmds {
-            if !Self::cmd_in_range(cmd, mesh.indices.len()) {
+            let Some(indices) = DrawRules::command_range(cmd, mesh.indices.len()) else {
                 report.skipped_range += 1;
                 self.note_manager_skip(owner, "command index range outside the mesh");
                 continue;
-            }
+            };
             let (Some(shader), Some(sampler)) = (self.shader_for(cmd), self.sampler_for(cmd)) else {
                 report.skipped_pipeline += 1;
                 self.note_manager_skip(owner, "unknown shader or sampler");
@@ -493,10 +493,16 @@ impl LayerRenderer {
                 self.note_manager_skip(owner, "texture missing from the registry");
                 continue;
             };
-            let Some(rect) = Self::scissor_for(cmd, size.0, size.1) else {
+            let Some(clip) = DrawRules::clip(cmd.clip, size.0, size.1) else {
                 report.skipped_scissor += 1;
                 self.note_manager_skip(owner, "scissor empty after clamp");
                 continue;
+            };
+            let rect = RECT {
+                left: clip.left as i32,
+                top: clip.top as i32,
+                right: clip.right as i32,
+                bottom: clip.bottom as i32,
             };
             // SAFETY: the shader, sampler and view are live objects of this device; the index range was checked
             // against the mesh, whose indices sit at index_base in the bound buffer
@@ -505,15 +511,10 @@ impl LayerRenderer {
                 ctx.PSSetShader(&self.pixel_shaders[shader], None);
                 ctx.PSSetSamplers(0, Some(&self.samplers[sampler]));
                 ctx.PSSetShaderResources(0, Some(view));
-                ctx.DrawIndexed(cmd.index_count, index_base + cmd.index_offset, vertex_base);
+                ctx.DrawIndexed(indices.end - indices.start, index_base + indices.start, vertex_base);
             }
             report.drawn += 1;
         }
-    }
-
-    fn cmd_in_range(cmd: &AmmDrawCmd, index_count: usize) -> bool {
-        let offset = cmd.index_offset as usize;
-        cmd.index_count != 0 && offset <= index_count && cmd.index_count as usize <= index_count - offset
     }
 
     fn shader_for(&mut self, cmd: &AmmDrawCmd) -> Option<usize> {
@@ -540,21 +541,6 @@ impl LayerRenderer {
         }
         self.sampler_logged = true;
         None
-    }
-
-    // the clip rectangle in pixels, cut to the current target in case it was resized after the frame was
-    // composed; None when nothing of it is left
-    fn scissor_for(cmd: &AmmDrawCmd, width: f32, height: f32) -> Option<RECT> {
-        if cmd.clip.iter().any(|edge| !edge.is_finite()) {
-            return None;
-        }
-        let rect = RECT {
-            left: cmd.clip[0].clamp(0.0, width).floor() as i32,
-            top: cmd.clip[1].clamp(0.0, height).floor() as i32,
-            right: cmd.clip[2].clamp(0.0, width).ceil() as i32,
-            bottom: cmd.clip[3].clamp(0.0, height).ceil() as i32,
-        };
-        (rect.right > rect.left && rect.bottom > rect.top).then_some(rect)
     }
 
     // one line per panel open when a frame first carries the manager layer

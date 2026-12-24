@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use amm_ffi::types::AmmHostFrameInput;
 use amm_overlay::{OverlayHost, PresentPace, SurfaceRenderer};
 use amml_api::amml_abi::{FramePresent, FramePresented, RenderDeviceReset, SurfaceLost};
-use amml_api::{ApiError, Ctx, DrawSurface, FramePresentExt, HookOrder, Logger, Window};
+use amml_api::{ApiError, Ctx, DrawSurface, FramePresentExt, HookOrder, Logger, SurfaceLoss, SurfaceLostExt, Window};
 
 use super::{ManagerClock, ManagerListeners, ManagerOverlayHost, RenderSizeControl};
 
@@ -12,7 +12,9 @@ use super::{ManagerClock, ManagerListeners, ManagerOverlayHost, RenderSizeContro
 /// `HookOrder::NORMAL` it asks the host for the frame and draws the mod layers, in `HookOrder::LAST` it draws the
 /// panel and the toasts of that frame. The loader takes its `WithOverlays` capture between the two, so a screenshot
 /// with overlays holds the mod layers and not the manager's own UI. A present with no surface draws nothing and
-/// counts as skipped. `SurfaceLost` releases every device object (the consumers get `textures_lost` once). The
+/// counts as skipped. `SurfaceLost`, for every reason, releases the textures (the consumers get `textures_lost`
+/// once); after a dropped frame the D3D12 pipelines stay. The drop of the listeners in `disable` releases every
+/// device object and tells no consumer; `Shutdown` releases nothing. The
 /// first frame of each bind logs `overlay bound`. `FramePresented` feeds the log-only `PresentPace`. In a steady
 /// frame the listeners do not allocate.
 pub struct PresentListener {
@@ -65,7 +67,9 @@ impl PresentListener {
         listeners
             .required(events.listen::<FramePresent>(Self::PANEL, move |event, _| panel.on_present_panel(event)))?;
         let lost = Arc::clone(self);
-        listeners.required(events.listen::<SurfaceLost>(HookOrder::NORMAL, move |_, _| lost.on_surface_lost()))?;
+        listeners.required(
+            events.listen::<SurfaceLost>(HookOrder::NORMAL, move |event, _| lost.on_surface_lost(event.reason())),
+        )?;
         let presented = Arc::clone(self);
         listeners.optional(
             ctx,
@@ -102,9 +106,9 @@ impl PresentListener {
         }
     }
 
-    /// `SurfaceLost`: every object made on the device goes now; the next surface logs its bind again.
-    pub fn on_surface_lost(&self) {
-        self.lock().surface_lost();
+    /// `SurfaceLost`: what `reason` takes with it goes now; the next surface logs its bind again.
+    pub fn on_surface_lost(&self, reason: SurfaceLoss) {
+        self.lock().surface_lost(reason);
         self.bound_logged.store(false, Ordering::Relaxed);
     }
 
@@ -151,7 +155,9 @@ impl PresentListener {
         let size = surface.size();
         let (width, height) = (size.width.to_string(), size.height.to_string());
         let wrapped = if surface.wrapped() { "true" } else { "false" };
-        self.log.info("overlay bound", &[("width", &width), ("height", &height), ("wrapped", wrapped)]);
+        let path = if surface.is_d3d12() { "d3d12" } else { "d3d11" };
+        let fields = [("width", width.as_str()), ("height", height.as_str()), ("wrapped", wrapped), ("path", path)];
+        self.log.info("overlay bound", &fields);
     }
 
     // a panic in a listener is caught by the loader, so a poisoned lock still holds a renderer worth using

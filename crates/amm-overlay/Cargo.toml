@@ -25,6 +25,7 @@ windows = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Graphics_Direct3D",
   "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Direct3D12",
   "Win32_Graphics_Dxgi_Common",
 ] }
 
@@ -32,6 +33,16 @@ windows = { workspace = true, features = [
 # `FakeGame`, which lends a `FramePresent` surface built from WARP objects to a listener
 amml-api = { workspace = true, features = ["test"] }
 amml-abi.workspace = true
+# Text for the pictures the two renderers are compared on
+amm-core = { workspace = true, features = ["egui"] }
+egui.workspace = true
+png.workspace = true
+# A WARP D3D12 device and its debug layer for the `d3d12` tests
+windows = { workspace = true, features = [
+  "Win32_Graphics_Dxgi",
+  "Win32_Security",
+  "Win32_System_Threading",
+] }
 
 [build-dependencies]
 windows = { workspace = true, features = ["Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc"] }

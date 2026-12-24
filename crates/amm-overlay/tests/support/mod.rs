@@ -1,11 +1,13 @@
 #![allow(clippy::unwrap_used)]
 
 pub mod log_capture;
+pub mod picture_diff;
 pub mod ref_count;
 pub mod rig_outcome;
 pub mod rig_request;
 pub mod surface_rig;
 pub mod test_host;
+pub mod warp_d3d12_target;
 
 use amm_abi::types::{AmmDrawCmd, AmmMeshView, AmmSamplerKind, AmmTextureDelta, AmmVertex};
 use amm_ffi::types::{AmmHostFrame, AmmHostLayer};
@@ -20,8 +22,9 @@ use windows::Win32::Graphics::Direct3D11::{
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC};
 use windows::core::Interface;
 
-/// A WARP device and an offscreen R8G8B8A8 target of `SIZE` x `SIZE` pixels.
+/// A WARP device and an offscreen R8G8B8A8 target, of `SIZE` x `SIZE` pixels unless made with `sized`.
 pub struct WarpTarget {
+    pub side: u32,
     pub device: ID3D11Device,
     pub ctx: ID3D11DeviceContext,
     pub texture: ID3D11Texture2D,
@@ -32,6 +35,11 @@ impl WarpTarget {
     pub const SIZE: u32 = 64;
 
     pub fn new() -> Self {
+        Self::sized(Self::SIZE)
+    }
+
+    /// A target of `side` x `side` pixels.
+    pub fn sized(side: u32) -> Self {
         let mut device = None;
         let mut ctx = None;
         // SAFETY: the out pointers are writable locals and the feature level slice lives for the call
@@ -51,13 +59,13 @@ impl WarpTarget {
         .unwrap();
         let device: ID3D11Device = device.unwrap();
         let ctx = ctx.unwrap();
-        let texture = Self::texture(&device, Self::SIZE, Self::SIZE, DXGI_FORMAT_R8G8B8A8_UNORM);
+        let texture = Self::texture(&device, side, side, DXGI_FORMAT_R8G8B8A8_UNORM);
         let view = Self::render_view(&device, &texture);
-        Self { device, ctx, texture, view }
+        Self { side, device, ctx, texture, view }
     }
 
     pub fn size(&self) -> (u32, u32) {
-        (Self::SIZE, Self::SIZE)
+        (self.side, self.side)
     }
 
     /// The draw surface of this target for device epoch `epoch`, as the loader writes it into a `FramePresent`.
@@ -65,8 +73,8 @@ impl WarpTarget {
         AmmlDrawSurface {
             size: AmmlDrawSurface::SIZE_V1,
             version: 1,
-            width: Self::SIZE,
-            height: Self::SIZE,
+            width: self.side,
+            height: self.side,
             format: DXGI_FORMAT_R8G8B8A8_UNORM.0 as u32,
             wrapped: 0,
             _reserved: [0; 3],
@@ -117,11 +125,11 @@ impl WarpTarget {
 
     /// Every pixel of the target, row by row.
     pub fn pixels(&self) -> Vec<[u8; 4]> {
-        Self::read(&self.device, &self.ctx, &self.texture, Self::SIZE, Self::SIZE)
+        Self::read(&self.device, &self.ctx, &self.texture, self.side, self.side)
     }
 
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
-        self.pixels()[(y * Self::SIZE + x) as usize]
+        self.pixels()[(y * self.side + x) as usize]
     }
 
     pub fn read(
