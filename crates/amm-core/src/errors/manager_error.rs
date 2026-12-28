@@ -1,5 +1,5 @@
 use crate::errors::{DescriptorError, RegistryError, StoreError};
-use crate::services::MenuEntries;
+use crate::services::{ControlBook, MenuEntries};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ManagerError {
@@ -23,6 +23,20 @@ pub enum ManagerError {
     MenuEntryStyle,
     #[error("the mod has no menu entry with that id")]
     MenuEntryUnknown,
+    #[error("the control field {0} is out of its bounds")]
+    ControlSpec(&'static str),
+    #[error("a control's state text is at most {TEXT_MAX} characters", TEXT_MAX = ControlBook::TEXT_MAX)]
+    ControlState,
+    #[error("the mod already has the most controls it may publish")]
+    ControlLimit,
+    #[error("no mod has that control")]
+    ControlUnknown,
+    #[error("the control's mod is disabled, or the control is blocked or not available")]
+    ControlUnavailable,
+    #[error("the event queue of the control's mod is full")]
+    ControlQueueFull,
+    #[error("the step does not fit the kind of the control")]
+    ControlStep,
     #[error("a forced render size needs both sides 1 to 16384")]
     RenderSizeOutOfRange,
     #[error("the mod manager is shutting down, so it forces no render size")]

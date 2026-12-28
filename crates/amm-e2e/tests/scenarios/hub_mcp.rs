@@ -58,8 +58,9 @@ fn registered_tool_reaches_an_mcp_client_and_leaves_with_its_registrar() {
     let registrar = HubRegistrar::open(&registry, "e2e").unwrap_or_else(|error| panic!("open the hub: {error:?}"));
     registrar.tool(Arc::new(EchoTool)).unwrap_or_else(|error| panic!("register: {error:?}"));
     let port = Chain::free_port();
-    let mut service = HubService::new(InstanceId::new("e2e-instance"), HubInvoker::new_shared(), Chain::gate())
-        .unwrap_or_else(|error| panic!("hub service: {error}"));
+    let mut service =
+        HubService::new(InstanceId::new("e2e-instance"), HubInvoker::new_shared(), Chain::gate(), Chain::gate())
+            .unwrap_or_else(|error| panic!("hub service: {error}"));
     service.follow(port);
     let started = Instant::now();
     while service.role() != HubRole::Hub && started.elapsed() < WAIT {
@@ -122,8 +123,9 @@ fn hub_mcp_refuses_without_bearer() {
     let registrar = HubRegistrar::open(&registry, "e2e").unwrap_or_else(|error| panic!("open the hub: {error:?}"));
     registrar.tool(Arc::new(EchoTool)).unwrap_or_else(|error| panic!("register: {error:?}"));
     let port = Chain::free_port();
-    let mut service = HubService::new(InstanceId::new("e2e-instance"), HubInvoker::new_shared(), Chain::gate())
-        .unwrap_or_else(|error| panic!("hub service: {error}"));
+    let mut service =
+        HubService::new(InstanceId::new("e2e-instance"), HubInvoker::new_shared(), Chain::gate(), Chain::gate())
+            .unwrap_or_else(|error| panic!("hub service: {error}"));
     service.follow(port);
     let started = Instant::now();
     while service.role() != HubRole::Hub && started.elapsed() < WAIT {

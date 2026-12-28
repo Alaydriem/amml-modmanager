@@ -2,8 +2,8 @@ use std::io::Read;
 use std::path::Path;
 
 use amm_abi::types::{
-    AmmCapability, AmmHandle, AmmMenuBadgeTone, AmmMenuStyle, AmmMenuTable, AmmRenderSize, AmmRenderSizeState,
-    AmmStatus,
+    AmmCapability, AmmControlsTable, AmmHandle, AmmMenuBadgeTone, AmmMenuStyle, AmmMenuTable, AmmRenderSize,
+    AmmRenderSizeState, AmmStatus,
 };
 use amm_core::errors::LinkError;
 use amm_core::services::icon::IconDecoder;
@@ -31,6 +31,7 @@ use super::FrameHandler;
 use super::{EventDrain, FrameSlot, InputLink, LinkCell, LinkShared, LinkState, LogBridge, ManagerTables, PointerOp};
 #[cfg(feature = "egui")]
 use crate::bridge::{EguiFrame, FrameTrampoline, LocaleSlot};
+use crate::control::{ControlId, ControlSpec, ControlState};
 
 /// A mod's link to the manager through the loader's registry. `start` in `enable` adds the link's listeners; the
 /// link connects itself when the manager's tables are published (`ProviderReady`), registers the mod's descriptor
@@ -195,6 +196,15 @@ impl ManagerLink {
 
     fn connection(&self) -> Result<(ManagerTables, AmmHandle), LinkError> {
         self.cell.connection()
+    }
+
+    // The number of the present connection; `None` while not connected
+    pub(crate) fn connection_serial(&self) -> Option<u64> {
+        self.cell.serial()
+    }
+
+    pub(crate) fn ctx(&self) -> Ctx {
+        self.cell.ctx()
     }
 
     /// Where the link is with the manager.
@@ -463,6 +473,37 @@ impl ManagerLink {
         // SAFETY: the style and the two texts it points at live for the call; the handle is this link's
         let status = unsafe { update(handle, entry.0, &style) };
         Self::check(status).map(|()| true)
+    }
+
+    /// Publishes a control of this mod, or replaces the one with the same id, and returns its number, or `None`
+    /// when the manager has no controls table, which an older manager does not. A refusal is `Status`. A mod with a
+    /// fixed list of controls uses `ControlSet` instead.
+    pub fn publish_control(&self, spec: &ControlSpec) -> Result<Option<ControlId>, LinkError> {
+        let (_, handle) = self.connection()?;
+        let registry = self.cell.ctx().registry();
+        let Some(publish) = registry.require::<AmmControlsTable>().and_then(|table| table.publish_control) else {
+            return Ok(None);
+        };
+        let spec = spec.to_abi();
+        let mut id = 0u16;
+        // SAFETY: the spec, its `'static` texts and the out id live for the call; the handle is this link's
+        let status = unsafe { publish(handle, &spec, &mut id) };
+        Self::check(status).map(|()| Some(ControlId(id)))
+    }
+
+    /// Sets the state of control `id`, a number `publish_control` gave on this connection. A refusal is `Status`,
+    /// also for a manager with no controls table.
+    pub fn set_control_state(&self, id: ControlId, state: &ControlState) -> Result<(), LinkError> {
+        let (_, handle) = self.connection()?;
+        let registry = self.cell.ctx().registry();
+        let set = registry
+            .require::<AmmControlsTable>()
+            .and_then(|table| table.set_control_state)
+            .ok_or(LinkError::from(AmmStatus::Unsupported))?;
+        let state = state.as_abi();
+        // SAFETY: the state and the text it points at live for the call; the handle is this link's
+        let status = unsafe { set(handle, id.0, &state) };
+        Self::check(status)
     }
 
     /// The texture budget the manager gave this mod.

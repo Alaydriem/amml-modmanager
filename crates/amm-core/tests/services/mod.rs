@@ -1,5 +1,6 @@
 mod abi;
 mod clash;
+mod control;
 mod descriptor;
 #[cfg(feature = "egui")]
 mod egui_bridge;

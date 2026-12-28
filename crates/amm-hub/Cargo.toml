@@ -26,3 +26,6 @@ tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 serde_json.workspace = true
 keyring-core = "1"
+# The client of the `/controls` tests
+tokio-tungstenite = "0.29"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

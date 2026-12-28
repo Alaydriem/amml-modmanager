@@ -78,6 +78,20 @@ impl Boundary {
         std::str::from_utf8(bytes).map_err(|_| AmmStatus::InvalidArgument)
     }
 
+    /// The text at `ptr` of at most `max` bytes. A longer length is `InvalidArgument` before any byte is read; the
+    /// rest is as `text`.
+    ///
+    /// # Safety
+    ///
+    /// As `bytes`.
+    pub unsafe fn bounded_text<'a>(ptr: *const u8, len: usize, max: usize) -> Result<&'a str, AmmStatus> {
+        if len > max {
+            return Err(AmmStatus::InvalidArgument);
+        }
+        // SAFETY: the caller upholds the contract of bytes
+        unsafe { Self::text(ptr, len) }
+    }
+
     /// The text at `ptr` for a log line, where bad UTF-8 is replaced rather than refused. Null reads as empty.
     ///
     /// # Safety

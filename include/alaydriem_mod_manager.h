@@ -123,6 +123,11 @@ enum AmmEventKind
    The person picked another language. Only a mod that has called `locale` gets it; the mod calls `locale` again.
    */
   AMM_EVENT_KIND_LOCALE_CHANGED = 17,
+  /*
+   A published control of the mod was pressed. `code` is the number `publish_control` gave, `phase` is the step
+   plus 1. Only a mod that published a control gets it: a client built without this kind must never read it.
+   */
+  AMM_EVENT_KIND_CONTROL = 18,
 };
 #ifndef __cplusplus
 typedef uint8_t AmmEventKind;
@@ -198,6 +203,24 @@ typedef uint32_t AmmMenuBadgeTone;
 #endif // __cplusplus
 
 /*
+ What a control is. A `Stepper` is pressed with a step of -1 or 1, every other kind with 0. The value is given to the
+ manager in `AmmControlSpec::kind`.
+ */
+enum AmmControlKind
+#ifdef __cplusplus
+  : uint32_t
+#endif // __cplusplus
+ {
+  AMM_CONTROL_KIND_BUTTON = 0,
+  AMM_CONTROL_KIND_TOGGLE = 1,
+  AMM_CONTROL_KIND_CHOICE = 2,
+  AMM_CONTROL_KIND_STEPPER = 3,
+};
+#ifndef __cplusplus
+typedef uint32_t AmmControlKind;
+#endif // __cplusplus
+
+/*
  The answer to `acquire`. `holder` is the mod index of the current holder when `outcome` is `Denied`.
  `0xFF` means no holder.
  */
@@ -220,6 +243,8 @@ typedef struct AmmAcquireResult {
    whole document again with `config_document`.
  - `MenuEntryClicked`: `code` is the id `register_menu_entry` gave the entry.
  - `LocaleChanged`: no field; the mod reads the code again with `locale`.
+ - `Control`: `code` is the number `publish_control` gave the control, `phase` is 0 for step -1, 1 for no step and
+   2 for step 1.
  */
 typedef struct AmmEvent {
   AmmEventKind kind;
@@ -723,5 +748,75 @@ typedef struct AmmMenuTable {
                                  uint16_t id,
                                  const struct AmmMenuStyle *style);
 } AmmMenuTable;
+
+/*
+ One control a mod publishes. `size` is `size_of` the struct the mod was built with; the manager reads only that
+ many bytes, and fields a later minor version adds go after `accent_len`. `kind` is an `AmmControlKind` value. Every
+ text is UTF-8 of its length in bytes, valid only for the call; a length of 0 means none, and the pointer may then be
+ null. `id` is 1 to 32 characters of a-z, 0-9 and _, and `label` is 1 to 40 characters. `icon` and `icon_on` are SVG
+ text of at most 8 KiB each; a stepper uses `icon` for step down and `icon_on` for step up. `accent` is `#RRGGBB`.
+ */
+typedef struct AmmControlSpec {
+  uint32_t size;
+  uint32_t kind;
+  const uint8_t *id;
+  uintptr_t id_len;
+  const uint8_t *label;
+  uintptr_t label_len;
+  const uint8_t *icon;
+  uintptr_t icon_len;
+  const uint8_t *icon_on;
+  uintptr_t icon_on_len;
+  const uint8_t *accent;
+  uintptr_t accent_len;
+} AmmControlSpec;
+
+/*
+ The state of one control. `size` is `size_of` the struct the mod was built with. `on` and `available` are 0 or not
+ 0. `text` is UTF-8 of `text_len` bytes, at most 16 characters, valid only for the call; a length of 0 means none,
+ and the pointer may then be null.
+ */
+typedef struct AmmControlState {
+  uint32_t size;
+  uint8_t on;
+  uint8_t available;
+  uint8_t reserved[2];
+  const uint8_t *text;
+  uintptr_t text_len;
+} AmmControlState;
+
+/*
+ The registry table `alaydriem.modmanager.controls`: the controls a mod shows outside the game, and their state.
+ It is optional: a manager without it still shows a button for each `Global` key bind of the mod. A press of a
+ published control comes as a `Control` event from `poll_events`. New functions are only added at the end, with a
+ higher minor. A null slot means the function is absent. Game thread. After the manager is disabled every function
+ answers `Disabled`.
+ */
+typedef struct AmmControlsTable {
+  uint32_t size;
+  uint32_t version;
+  /*
+   Publishes a control of the mod and writes its number to `out_id`. A published control with the id of a `Global`
+   key bind replaces the button of that bind. Publishing an id again replaces the control and keeps its number.
+   A field out of its bounds, a `kind` the manager does not know, a `size` below the 3.0 struct and text that is
+   not UTF-8 are `InvalidArgument`; a null `spec` or `out_id`, and a null text with a length that is not 0, are
+   `NullPointer`; one control more than the manager allows for a mod is `QueueFull`. A refused call changes
+   nothing. A length over the bound of its field is refused before any byte of the text is read. A press that
+   waits while the mod publishes the id again with another kind keeps its step: a mod ignores a step that does not
+   fit the kind of the control. The manager checks the SVG only in part, so a reader of `/controls` must not
+   trust it.
+   */
+  AmmStatus (*publish_control)(struct AmmHandle handle,
+                               const struct AmmControlSpec *spec,
+                               uint16_t *out_id);
+  /*
+   Sets the state of control `id`, a number `publish_control` gave. A text of more than 16 characters and a number
+   the mod has no control for are `InvalidArgument`; a null `state`, and a null text with a length that is not 0,
+   are `NullPointer`. A call with the state the control has does nothing.
+   */
+  AmmStatus (*set_control_state)(struct AmmHandle handle,
+                                 uint16_t id,
+                                 const struct AmmControlState *state);
+} AmmControlsTable;
 
 #endif  /* ALAYDRIEM_MOD_MANAGER_H */

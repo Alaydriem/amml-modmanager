@@ -1,3 +1,4 @@
+pub mod allocation_count;
 pub mod click_hook_handler;
 pub mod clipboard_hold;
 pub mod clipboard_pass;
@@ -21,6 +22,7 @@ pub mod payload_panicking_handler;
 pub mod raw_input_probe_handler;
 pub mod rect_handler;
 
+pub use allocation_count::AllocationCount;
 pub use amm_client::test_support::FakeTable;
 pub use click_hook_handler::{ClickHookHandler, ClickStep};
 pub use clipboard_hold::ClipboardHold;

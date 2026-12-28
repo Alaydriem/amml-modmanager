@@ -9,6 +9,7 @@ use serde::Deserialize;
 /// textures one mod keeps (later deltas are refused and counted). `texture_bytes_per_mod` and `textures_per_mod` are
 /// the texture budget of a mod whose descriptor asks for none; `max_texture_bytes_per_mod` and
 /// `max_textures_per_mod` are the most a mod gets when its descriptor asks for more (`TextureGranter`).
+/// `controls_per_mod` caps the controls one mod publishes (one more is refused).
 ///
 /// A hand-edited value outside its bound is clamped when the manager config is read (`clamped`): each field has
 /// a fixed maximum, and the fields where 0 breaks the manager have a minimum (`max_mods`, `toasts`,
@@ -40,6 +41,7 @@ pub struct Budgets {
     pub hub_tools_per_mod: usize,
     pub hub_routes_per_mod: usize,
     pub hub_calls_in_flight: usize,
+    pub controls_per_mod: usize,
 }
 
 impl Default for Budgets {
@@ -68,6 +70,7 @@ impl Default for Budgets {
             hub_tools_per_mod: 64,
             hub_routes_per_mod: 64,
             hub_calls_in_flight: 32,
+            controls_per_mod: 32,
         }
     }
 }
@@ -95,6 +98,7 @@ impl Budgets {
     pub const MAX_HUB_TOOLS_PER_MOD: usize = 256;
     pub const MAX_HUB_ROUTES_PER_MOD: usize = 256;
     pub const MAX_HUB_CALLS_IN_FLIGHT: usize = 256;
+    pub const MAX_CONTROLS_PER_MOD: usize = 64;
     pub const HARD_MAX_TEXTURE_BYTES_PER_MOD: u64 = 2048 * 1024 * 1024;
     /// The overlay texture registry's mod space: its 8192 textures less the 64 kept for the manager. The registry is
     /// shared by all mods, so a grant is a limit, not reserved space.
@@ -217,6 +221,13 @@ impl Budgets {
                 1,
                 Self::MAX_HUB_CALLS_IN_FLIGHT,
                 "hub_calls_in_flight",
+                names_ref,
+            ),
+            controls_per_mod: Self::bound(
+                self.controls_per_mod,
+                0,
+                Self::MAX_CONTROLS_PER_MOD,
+                "controls_per_mod",
                 names_ref,
             ),
         };

@@ -21,14 +21,25 @@ pub struct McpProbe;
 impl McpProbe {
     pub const WAIT: Duration = Duration::from_secs(10);
     pub const SECRET: &'static str = "test-secret";
+    // the secret of `/controls`, which is not the agent secret
+    pub const CONTROLS_SECRET: &'static str = "test-controls-secret";
 
     // a gate over a mock keyring store whose entry is switched on with `SECRET`
     pub fn gate() -> Arc<HubGate> {
-        let store = Store::new().unwrap();
-        let entry = store.build(GateEntry::SERVICE, GateEntry::USER, None).unwrap();
-        entry.set_password(&format!(r#"{{"enabled": true, "secret": "{}"}}"#, Self::SECRET)).unwrap();
-        let store: Arc<CredentialStore> = store;
+        let store = Self::store(GateEntry::USER, Self::SECRET);
         HubGate::new_shared(store, Duration::ZERO)
+    }
+
+    // the same for the `/controls` entry
+    pub fn controls_gate() -> Arc<HubGate> {
+        Arc::new(HubGate::controls(Self::store(GateEntry::CONTROLS_USER, Self::CONTROLS_SECRET), Duration::ZERO))
+    }
+
+    fn store(user: &str, secret: &str) -> Arc<CredentialStore> {
+        let store = Store::new().unwrap();
+        let entry = store.build(GateEntry::SERVICE, user, None).unwrap();
+        entry.set_password(&format!(r#"{{"enabled": true, "secret": "{}"}}"#, secret)).unwrap();
+        store
     }
 
     // a loopback port that was free a moment ago

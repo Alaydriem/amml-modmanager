@@ -7,6 +7,8 @@ use crate::types::{AmmCapability, AmmEvent, AmmEventKind, AmmStatus};
 const PHASE_PRESSED: u8 = 0;
 const PHASE_RELEASED: u8 = 1;
 const PHASE_REPEAT: u8 = 2;
+// the phase of a control press is its step plus 1
+const PHASE_STEP_MAX: u8 = 2;
 
 impl AmmEvent {
     fn bare(kind: AmmEventKind) -> Self {
@@ -57,6 +59,11 @@ impl TryFrom<ModEvent> for AmmEvent {
                 Self { code: u32::from(entry), ..Self::bare(AmmEventKind::MenuEntryClicked) }
             }
             ModEvent::LocaleChanged => Self::bare(AmmEventKind::LocaleChanged),
+            ModEvent::Control { control, step } => {
+                let phase = step.checked_add(1).and_then(|phase| u8::try_from(phase).ok());
+                let phase = phase.filter(|phase| *phase <= PHASE_STEP_MAX).ok_or(AmmStatus::InvalidArgument)?;
+                Self { code: u32::from(control), phase, ..Self::bare(AmmEventKind::Control) }
+            }
             ModEvent::InputLeaseSuspended
             | ModEvent::InputLeaseResumed
             | ModEvent::InputLeaseLost
@@ -100,6 +107,13 @@ impl TryFrom<&AmmEvent> for ModEvent {
                 ModEvent::MenuEntryClicked { entry: u16::try_from(value.code).map_err(|_| AmmStatus::InvalidArgument)? }
             }
             AmmEventKind::LocaleChanged => ModEvent::LocaleChanged,
+            AmmEventKind::Control => {
+                if value.phase > PHASE_STEP_MAX {
+                    return Err(AmmStatus::InvalidArgument);
+                }
+                let control = u16::try_from(value.code).map_err(|_| AmmStatus::InvalidArgument)?;
+                ModEvent::Control { control, step: value.phase as i8 - 1 }
+            }
         })
     }
 }

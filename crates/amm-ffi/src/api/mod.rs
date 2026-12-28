@@ -1,3 +1,4 @@
+pub mod controls;
 pub mod events;
 pub mod hub;
 pub mod icon;
@@ -13,6 +14,7 @@ pub mod register;
 pub mod render_size;
 pub mod settings;
 
+pub use controls::{amm_publish_control, amm_set_control_state};
 pub use events::amm_poll_events;
 pub use hub::{amm_hub_close, amm_hub_open, amm_hub_register_route, amm_hub_register_tool};
 pub use icon::amm_set_icon;

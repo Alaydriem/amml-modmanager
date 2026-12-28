@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use amm_abi::types::{AmmCallbacks, AmmHandle, AmmStatus};
@@ -33,6 +34,12 @@ impl LinkCell {
 
     pub(crate) fn ctx(&self) -> Ctx {
         self.lock().ctx
+    }
+
+    /// The number of the present connection; `None` while not connected.
+    pub(crate) fn serial(&self) -> Option<u64> {
+        let shared = self.lock();
+        (shared.state == LinkState::Connected).then_some(shared.serial)
     }
 
     pub(crate) fn lease_id(&self) -> Option<u64> {
@@ -87,6 +94,9 @@ impl LinkCell {
                 true
             } else {
                 shared.connection = Some((tables, handle));
+                // Only the number matters, so no order with other memory is needed
+                static SERIALS: AtomicU64 = AtomicU64::new(1);
+                shared.serial = SERIALS.fetch_add(1, Ordering::Relaxed);
                 shared.state = LinkState::Connected;
                 false
             }

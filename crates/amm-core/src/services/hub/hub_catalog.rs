@@ -97,7 +97,7 @@ impl HubCatalog {
                 routes: open.entries.iter().filter_map(|(_, entry)| entry.route.clone()).collect(),
             })
             .collect();
-        NodeCatalog { mods }
+        NodeCatalog { mods, controls: Vec::new() }
     }
 
     pub fn version(&self) -> u64 {

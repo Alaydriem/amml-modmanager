@@ -1,5 +1,6 @@
 pub mod abi;
 pub mod clash;
+pub mod control;
 pub mod descriptor;
 #[cfg(feature = "egui")]
 pub mod egui_bridge;
@@ -22,12 +23,13 @@ pub mod write;
 
 pub use abi::AbiPrefix;
 pub use clash::ClashAnalyzer;
+pub use control::{ControlBook, ControlVersions, IconCheck};
 pub use descriptor::DescriptorChecker;
 #[cfg(feature = "egui")]
 pub use egui_bridge::{KeyMap, MeshFlattener, RawInputBuilder};
 pub use event::{EventHub, EventQueue};
-pub use hub::HubCatalog;
-pub use icon::IconDecoder;
+pub use hub::{HubCatalog, HubCatalogImages};
+pub use icon::{IconDecoder, PackagedIcon};
 pub use lease::LeaseArbiter;
 pub use manager::ManagerService;
 pub use menu::MenuEntries;

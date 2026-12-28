@@ -37,6 +37,12 @@ pub enum ModEvent {
     /// The person picked another language in the manager. Only a mod that has read the language code gets it;
     /// the mod reads the code again.
     LocaleChanged,
+    /// Control `control`, one the mod published, was pressed from outside the game. `step` is -1 or 1 for a
+    /// stepper, else 0. Only a mod that published a control gets it.
+    Control {
+        control: u16,
+        step: i8,
+    },
     /// The link's input lease was suspended by a lease that preempts or outranks it (for example the open panel).
     InputLeaseSuspended,
     /// The link's suspended input lease is active again.

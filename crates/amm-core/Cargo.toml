@@ -23,6 +23,8 @@ amml-abi.workspace = true
 # `ShotId` and `ApiError` in the client-side events and errors
 amml-api.workspace = true
 amml-hub-protocol.workspace = true
+# The mod PNG as text in the control catalog of the hub
+base64.workspace = true
 serde.workspace = true
 hcl-rs.workspace = true
 hcl-edit.workspace = true

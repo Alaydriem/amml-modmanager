@@ -1,3 +1,4 @@
+pub mod control_table;
 pub mod descriptors;
 pub mod manager_provider;
 pub mod png_fixture;
@@ -7,6 +8,7 @@ pub mod test_client;
 pub mod test_host;
 pub mod test_mesh;
 
+pub use control_table::ControlTable;
 pub use descriptors::Descriptors;
 pub use manager_provider::ManagerProvider;
 pub use png_fixture::PngFixture;

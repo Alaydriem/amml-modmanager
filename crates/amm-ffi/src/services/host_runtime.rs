@@ -12,7 +12,8 @@ use amm_core::services::HubCatalog;
 use amm_core::services::descriptor::DescriptorChecker;
 use amm_core::services::manager::ManagerService;
 use amm_core::services::settings::{ChordText, ManagerConfigFile};
-use amm_core::services::{PanicGuard, PathRules};
+use amm_core::services::{ControlBook, PackagedIcon, PanicGuard, PathRules};
+use amm_core::structs::control::ControlValue;
 use amm_core::structs::descriptor::Capability;
 use amm_core::structs::event::ModEvent;
 use amm_core::structs::frame::{FrameInputData, LayerKind, UiEvent, UiEventKind};
@@ -35,7 +36,7 @@ use amm_store::structs::ReadOutcome;
 use amm_ui::model::{PanelAction, PanelModel};
 use amm_ui::runtime::PanelRuntime;
 use amml_hub::{HubGate, InstanceId};
-use amml_hub_protocol::{RouteSpec, ToolSpec};
+use amml_hub_protocol::{ControlSpec, RouteSpec, ToolSpec};
 use amml_ui::font::FontSource;
 
 use super::{
@@ -120,7 +121,8 @@ impl HostRuntime {
         let slot_count = budgets.max_mods.min(ModMask::CAPACITY);
         let manager = ManagerService::new(config, config_file);
         let holders = Arc::new(HolderBook::empty());
-        let shared = Arc::new(HostShared::new(manager.snapshot_source(), Arc::clone(&holders)));
+        let shared =
+            Arc::new(HostShared::new(manager.snapshot_source(), Arc::clone(&holders), manager.control_versions()));
         curia::info!("mod manager started", { version: manager_version.as_str(), slots: slot_count });
         Ok(Self {
             checker: DescriptorChecker::new(budgets.max_keybinds, budgets.max_fields),
@@ -219,7 +221,8 @@ impl HostRuntime {
             return;
         }
         let id = InstanceId::from_instance_dir(instance_dir, std::process::id());
-        match HubService::new(id, HubInvoker::new_shared(), HubGate::windows_shared()) {
+        let (gate, controls) = (HubGate::windows_shared(), HubGate::controls_shared());
+        match HubService::new(id, HubInvoker::new_shared(), gate, controls) {
             Ok(mut service) => {
                 service.follow(self.manager.config().hub.port);
                 self.hub = Some(service);
@@ -309,6 +312,7 @@ impl HostRuntime {
                 }
             }
         }
+        self.keep_packaged_icon(index, &mod_dir, parsed.id().as_str());
         if let Some(dir) = self.mod_dirs.get_mut(usize::from(index.0)) {
             *dir = Some(mod_dir);
         }
@@ -317,6 +321,12 @@ impl HostRuntime {
         let id = parsed.id();
         self.logs.open(index.0, &parsed.namespace, &parsed.name, self.manager.config().log_level_for(&id));
         curia::info!("mod registered", { mod_id: id.as_str(), slot: index.0 });
+        for keybind in ControlBook::unusable(&parsed) {
+            curia::warn!("keybind gets no control button: its name is not 1 to 32 of a-z, 0-9 and _", {
+                mod_id: id.as_str(),
+                keybind: keybind.action.as_str()
+            });
+        }
         Ok(handle)
     }
 
@@ -530,10 +540,25 @@ impl HostRuntime {
         self.panel.set_locale(code);
     }
 
-    /// Sets or clears the icon of a mod. A handle that names no live registration is `UnknownHandle`.
-    pub fn set_icon(&mut self, handle: AmmHandle, icon: Option<ModIcon>) -> Result<(), AmmStatus> {
+    /// Sets or clears the icon of a mod: the decoded `icon` for the panel and its PNG file `png` for the hub. A handle
+    /// that names no live registration is `UnknownHandle`.
+    pub fn set_icon(&mut self, handle: AmmHandle, icon: Option<ModIcon>, png: &[u8]) -> Result<(), AmmStatus> {
         let index = self.index(handle)?;
-        self.manager.set_icon(index, icon).map_err(|error| AmmStatus::from(&error))
+        let file = icon.is_some().then_some(png);
+        self.manager.set_icon(index, icon).map_err(|error| AmmStatus::from(&error))?;
+        self.manager.set_icon_file(index, file).map_err(|error| AmmStatus::from(&error))
+    }
+
+    /// Publishes a control of the mod with `handle` and gives its number.
+    pub fn publish_control(&mut self, handle: AmmHandle, spec: ControlSpec) -> Result<u16, AmmStatus> {
+        let index = self.index(handle)?;
+        self.manager.publish_control(index, spec).map_err(|error| AmmStatus::from(&error))
+    }
+
+    /// Sets the state of control `number` of the mod with `handle`. The same state again allocates nothing.
+    pub fn set_control_state(&mut self, handle: AmmHandle, number: u16, value: ControlValue) -> Result<(), AmmStatus> {
+        let index = self.index(handle)?;
+        self.manager.set_control_state(index, number, value).map(|_| ()).map_err(|error| AmmStatus::from(&error))
     }
 
     pub fn set_cursor_mode(&mut self, handle: AmmHandle, on: bool) -> Result<(), AmmStatus> {
@@ -785,6 +810,21 @@ impl HostRuntime {
         }
         curia::info!("mod manager stopped");
         self.logs.close(ModLogRouter::MANAGER_SLOT);
+    }
+
+    // Read once, at registration: a tick reads no file.
+    fn keep_packaged_icon(&mut self, index: ModIndex, config_dir: &Path, mod_id: &str) {
+        let Some(path) = self.mods_root.as_deref().and_then(|root| PackagedIcon::path(config_dir, root)) else {
+            return;
+        };
+        let kept = match PackagedIcon::read(&path) {
+            Ok(Some(png)) => self.manager.set_packaged_icon(index, &png).map_err(|error| error.to_string()),
+            Ok(None) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        };
+        if let Err(error) = kept {
+            curia::warn!("packaged mod icon left out", { mod_id: mod_id, error: error });
+        }
     }
 
     fn checked_config_dir(&self, config_dir: &Path) -> Result<PathBuf, AmmStatus> {

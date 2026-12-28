@@ -9,6 +9,8 @@ use super::AmmEventKind;
 ///   whole document again with `config_document`.
 /// - `MenuEntryClicked`: `code` is the id `register_menu_entry` gave the entry.
 /// - `LocaleChanged`: no field; the mod reads the code again with `locale`.
+/// - `Control`: `code` is the number `publish_control` gave the control, `phase` is 0 for step -1, 1 for no step and
+///   2 for step 1.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmmEvent {

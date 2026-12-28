@@ -23,6 +23,6 @@ pub unsafe extern "C" fn amm_set_icon(handle: AmmHandle, png: *const u8, png_len
                 }
             }
         };
-        HostCell::global().with(|runtime| runtime.set_icon(handle, icon))
+        HostCell::global().with(|runtime| runtime.set_icon(handle, icon, bytes))
     }))
 }

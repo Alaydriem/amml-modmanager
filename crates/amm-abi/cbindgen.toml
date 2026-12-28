@@ -43,4 +43,8 @@ include = [
   "AmmMenuTable",
   "AmmMenuStyle",
   "AmmMenuBadgeTone",
+  "AmmControlsTable",
+  "AmmControlKind",
+  "AmmControlSpec",
+  "AmmControlState",
 ]

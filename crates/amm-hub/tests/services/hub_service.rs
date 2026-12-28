@@ -6,10 +6,14 @@ use std::time::{Duration, Instant};
 use amm_hub::services::HubService;
 use amml_hub::{HubRole, InstanceId};
 
-use crate::support::{McpProbe, OneToolNode};
+use crate::support::{ControlsProbe, McpProbe, OneControlNode, OneToolNode};
+
+fn service_named(id: &str) -> HubService {
+    HubService::new(InstanceId::new(id), Arc::new(OneToolNode), McpProbe::gate(), McpProbe::controls_gate()).unwrap()
+}
 
 fn service() -> HubService {
-    HubService::new(InstanceId::new("test"), Arc::new(OneToolNode), McpProbe::gate()).unwrap()
+    service_named("test")
 }
 
 #[test]
@@ -65,7 +69,7 @@ fn a_second_service_on_the_port_registers_as_member() {
     hub.follow(port);
     assert!(McpProbe::wait_for_hub(&hub));
 
-    let mut other = HubService::new(InstanceId::new("other"), Arc::new(OneToolNode), McpProbe::gate()).unwrap();
+    let mut other = service_named("other");
     other.follow(port);
 
     let start = Instant::now();
@@ -74,5 +78,39 @@ fn a_second_service_on_the_port_registers_as_member() {
     }
     assert_eq!(other.role(), HubRole::Member);
     other.shutdown(Duration::from_secs(1));
+    hub.shutdown(Duration::from_secs(1));
+}
+
+#[test]
+fn the_controls_of_the_local_node_reach_a_controls_client_and_a_press_comes_back() {
+    let port = McpProbe::free_port();
+    let node = Arc::new(OneControlNode::new());
+    let mut hub =
+        HubService::new(InstanceId::new("game"), Arc::clone(&node), McpProbe::gate(), McpProbe::controls_gate())
+            .unwrap();
+    hub.follow(port);
+    assert!(McpProbe::wait_for_hub(&hub));
+
+    let messages = ControlsProbe::read_then_press(port, OneControlNode::MOD_ID, OneControlNode::CONTROL);
+
+    assert_eq!(messages.catalog, [OneControlNode::CONTROL]);
+    assert_eq!(messages.on, Some(true));
+    assert!(messages.accepted);
+    assert_eq!(node.pressed(), [OneControlNode::CONTROL]);
+    hub.shutdown(Duration::from_secs(1));
+}
+
+#[test]
+fn neither_secret_opens_the_path_of_the_other() {
+    let port = McpProbe::free_port();
+    let mut hub = service();
+    hub.follow(port);
+    assert!(McpProbe::wait_for_hub(&hub));
+
+    let agent_on_controls = ControlsProbe::status(port, "/controls", McpProbe::SECRET);
+    let controls_on_agent = ControlsProbe::status(port, "/mcp", McpProbe::CONTROLS_SECRET);
+
+    assert_eq!((agent_on_controls, controls_on_agent), (403, 403));
+    assert_eq!(ControlsProbe::status(port, "/controls", McpProbe::CONTROLS_SECRET), 101);
     hub.shutdown(Duration::from_secs(1));
 }
