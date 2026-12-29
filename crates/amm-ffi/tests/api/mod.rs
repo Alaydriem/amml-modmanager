@@ -1,4 +1,5 @@
 mod contract;
+mod controls;
 mod hub;
 mod icon;
 mod keybinds;

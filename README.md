@@ -66,6 +66,11 @@ its Shift character in game chat: such a mod must ignore its keybind while the g
 A mod shows its own icon in the panel with `ManagerLink::set_icon_file` (a PNG, 1 to 256 px on each side). Without
 one, the panel shows the first letter of the mod name.
 
+The Stream Deck keys of a mod show that icon too. A mod that sets none needs no code: the manager reads `icon.png`
+(at most 256 KiB) from the mod's folder, beside its `config` folder, when the mod registers. The panel does not use
+this file. A `Global` keybind is also a Stream Deck button, but only when its name is 1 to 32 characters of `a-z`,
+`0-9` and `_`; another name gets no button and one warning in the manager log.
+
 ## Building
 
 Requires Windows x64, [mise](https://mise.jdx.dev), rustup and [cargo-nextest](https://nexte.st). The manager is a Rust AMML mod: `mise run package` writes `dist/@amml/modmanager/` (the DLL, its PDB and `amml.hcl`). `mise run install [--instance <name>]` runs `package`, then copies it into `%LOCALAPPDATA%\amml\instances\<name>\mods\amml\@amml\modmanager\` (default instance `1.26.60.05`; close the game first). It builds against the AMML SDK from the `amml` git tag named in `Cargo.toml`; cargo fetches it.

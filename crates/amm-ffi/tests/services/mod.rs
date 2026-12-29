@@ -3,6 +3,7 @@ mod frame_compositor;
 mod host_cell;
 mod host_runtime;
 mod hub;
+mod hub_controls;
 mod lock_clock;
 mod present_sequence;
 mod texture_budget;

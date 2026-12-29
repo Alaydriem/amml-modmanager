@@ -20,4 +20,7 @@ pub enum AmmEventKind {
     MenuEntryClicked = 16,
     /// The person picked another language. Only a mod that has called `locale` gets it; the mod calls `locale` again.
     LocaleChanged = 17,
+    /// A published control of the mod was pressed. `code` is the number `publish_control` gave, `phase` is the step
+    /// plus 1. Only a mod that published a control gets it: a client built without this kind must never read it.
+    Control = 18,
 }

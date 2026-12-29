@@ -17,6 +17,8 @@ pub(crate) struct LinkShared {
     pub(crate) connecting: bool,
     pub(crate) fault: Option<LinkError>,
     pub(crate) connection: Option<(ManagerTables, AmmHandle)>,
+    // Another for each connection of each link in this module
+    pub(crate) serial: u64,
     pub(crate) input: InputLink,
     pub(crate) frame: Option<FrameSlot>,
     // At most `MAX_PENDING` events; a new event past it evicts the oldest
@@ -35,6 +37,7 @@ impl LinkShared {
             connecting: false,
             fault: None,
             connection: None,
+            serial: 0,
             input,
             frame,
             pending: VecDeque::new(),

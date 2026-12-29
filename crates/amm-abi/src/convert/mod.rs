@@ -1,5 +1,6 @@
 pub mod acquire;
 pub mod capability;
+mod control_kind;
 pub mod event;
 pub mod frame;
 pub mod log_level;

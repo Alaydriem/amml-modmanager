@@ -18,14 +18,16 @@ impl EventQueue {
         Self { slots: vec![ModEvent::Enabled; capacity.max(1)], head: 0, len: 0, dropped: 0 }
     }
 
-    pub fn push(&mut self, event: ModEvent) {
+    /// False when the new event is the one the full queue drops.
+    pub fn push(&mut self, event: ModEvent) -> bool {
         if self.len == self.slots.len() && !self.make_room(&event) {
             self.dropped += 1;
-            return;
+            return false;
         }
         let slot = self.slot(self.len);
         self.slots[slot] = event;
         self.len += 1;
+        true
     }
 
     pub fn pop(&mut self) -> Option<ModEvent> {

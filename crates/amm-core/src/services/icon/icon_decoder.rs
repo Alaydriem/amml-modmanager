@@ -16,12 +16,17 @@ impl IconDecoder {
     pub const MAX_SIDE: u32 = 256;
     const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
+    /// True when `bytes` begin with the PNG signature.
+    pub fn is_png(bytes: &[u8]) -> bool {
+        bytes.starts_with(&Self::SIGNATURE)
+    }
+
     pub fn decode(bytes: &[u8]) -> Result<ModIcon, IconError> {
         if bytes.len() > Self::MAX_BYTES {
             return Err(IconError::TooLarge { len: bytes.len() });
         }
 
-        if !bytes.starts_with(&Self::SIGNATURE) {
+        if !Self::is_png(bytes) {
             return Err(IconError::NotPng);
         }
 

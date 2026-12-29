@@ -135,8 +135,9 @@ fn wire_values_are_stable() {
         AmmEventKind::WorldReloadApply,
         AmmEventKind::MenuEntryClicked,
         AmmEventKind::LocaleChanged,
+        AmmEventKind::Control,
     ];
-    assert_eq!(event.map(|value| value as u8), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17]);
+    assert_eq!(event.map(|value| value as u8), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 17, 18]);
     let capability = [
         AmmCapability::Camera,
         AmmCapability::Hud,

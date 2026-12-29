@@ -1,5 +1,6 @@
 pub mod capture;
 pub mod clash;
+pub mod control;
 pub mod descriptor;
 pub mod event;
 pub mod frame;

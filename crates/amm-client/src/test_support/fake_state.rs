@@ -1,12 +1,14 @@
 use std::collections::{HashMap, VecDeque};
 
 use amm_abi::types::{AmmCallbacks, AmmEvent, AmmHandle, AmmRenderSize, AmmRenderSizeState, AmmStatus};
+use amm_core::config::Budgets;
+use amm_core::services::ControlBook;
 use amm_core::structs::descriptor::Capability;
 use amm_core::structs::lease::AcquireOutcome;
 use amm_core::structs::manager::TextureGrant;
 use amm_core::traits::AbiSized;
 
-use super::{MenuUpdate, SettingCall};
+use super::{ControlUpdate, MenuUpdate, PublishedControl, SettingCall};
 
 /// What the five fake manager tables recorded, and what they answer with. A test sets the answers before the call
 /// and reads the records after it. The records grow with every call; a test makes few calls, so they have no bound.
@@ -44,6 +46,18 @@ pub struct FakeState {
     // each `update_menu_entry` call, and the status it answers with
     pub menu_updates: Vec<MenuUpdate>,
     pub menu_update_status: AmmStatus,
+    // The manager's own control checks, with its default limit, for the one mod of the fake
+    pub control_book: ControlBook,
+    // each `publish_control` call, the ids that got a number, and the ids the call refuses besides the manager's
+    // own refusals
+    pub published_controls: Vec<PublishedControl>,
+    pub control_ids: Vec<String>,
+    pub refused_controls: Vec<String>,
+    // the status `publish_control` answers with; `Ok` leaves the answer to the control checks
+    pub control_publish_status: AmmStatus,
+    // each `set_control_state` call, and the status it answers with
+    pub control_updates: Vec<ControlUpdate>,
+    pub control_state_status: AmmStatus,
     // The language code `locale` answers with; empty is English
     pub locale: &'static str,
     // The length in bytes of each `set_icon` call, and the status it answers with
@@ -89,6 +103,13 @@ impl FakeState {
             menu_entry_id: 1,
             menu_updates: Vec::new(),
             menu_update_status: AmmStatus::Ok,
+            control_book: ControlBook::new(1, Budgets::default().controls_per_mod),
+            published_controls: Vec::new(),
+            control_ids: Vec::new(),
+            refused_controls: Vec::new(),
+            control_publish_status: AmmStatus::Ok,
+            control_updates: Vec::new(),
+            control_state_status: AmmStatus::Ok,
             locale: "",
             icon_calls: Vec::new(),
             icon_status: AmmStatus::Ok,

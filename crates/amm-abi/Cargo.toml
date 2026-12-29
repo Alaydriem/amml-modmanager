@@ -19,4 +19,5 @@ workspace = true
 amm-core.workspace = true
 # `Provided`, so a consumer requires the manager tables by type from the AMML registry
 amml-api.workspace = true
+amml-hub-protocol.workspace = true
 bytemuck.workspace = true

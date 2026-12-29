@@ -31,6 +31,13 @@ impl From<&ManagerError> for AmmStatus {
             ManagerError::MenuEntryLimit => AmmStatus::QueueFull,
             ManagerError::MenuEntryStyle => AmmStatus::InvalidArgument,
             ManagerError::MenuEntryUnknown => AmmStatus::InvalidArgument,
+            ManagerError::ControlSpec(_) => AmmStatus::InvalidArgument,
+            ManagerError::ControlState => AmmStatus::InvalidArgument,
+            ManagerError::ControlLimit => AmmStatus::QueueFull,
+            ManagerError::ControlUnknown => AmmStatus::InvalidArgument,
+            ManagerError::ControlUnavailable => AmmStatus::NotPermitted,
+            ManagerError::ControlQueueFull => AmmStatus::QueueFull,
+            ManagerError::ControlStep => AmmStatus::InvalidArgument,
             ManagerError::RenderSizeOutOfRange => AmmStatus::InvalidArgument,
             ManagerError::RenderSizeClosed => AmmStatus::NotPermitted,
         }

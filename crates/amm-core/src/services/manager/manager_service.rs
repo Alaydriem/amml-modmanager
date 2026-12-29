@@ -1,15 +1,21 @@
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
+use amml_hub_protocol::{ControlGroup, ControlKind, ControlPress, ControlSpec, ControlState};
 use arc_swap::ArcSwap;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use hcl::eval::{Context, Evaluate};
 
 use crate::config::{ExclusiveResolution, ManagerConfig, PairKey, SuspensionResolution};
 use crate::errors::ManagerError;
 use crate::services::clash::ClashAnalyzer;
+use crate::services::control::{ControlBook, ControlVersions};
 use crate::services::descriptor::DescriptorChecker;
 use crate::services::event::EventHub;
+use crate::services::hub::HubCatalogImages;
 use crate::services::icon::IconBook;
 use crate::services::input::{ChordMatcher, CursorSet, GameViewportBook, InputRouter};
 use crate::services::lease::LeaseArbiter;
@@ -21,7 +27,8 @@ use crate::services::snapshot::SnapshotBuilder;
 use crate::services::telemetry::Telemetry;
 use crate::services::toast::ToastQueue;
 use crate::structs::clash::ClashReport;
-use crate::structs::descriptor::{ApplyMode, Capability, Chord, Descriptor, FieldKind, SettingField};
+use crate::structs::control::ControlValue;
+use crate::structs::descriptor::{ApplyMode, Capability, Chord, Descriptor, FieldKind, KeybindDecl, SettingField};
 use crate::structs::event::{KeybindPhase, ModEvent};
 use crate::structs::frame::{FrameReplyData, LayerKind, MenuScreen};
 use crate::structs::icon::{IconEntry, ModIcon};
@@ -29,7 +36,7 @@ use crate::structs::input::{GameViewport, InputEvent, RouteContext, RouteDecisio
 use crate::structs::lease::AcquireOutcome;
 use crate::structs::manager::{ManagedMod, TextureGrant};
 use crate::structs::menu::{MenuBadge, MenuEntryId, MenuScreens};
-use crate::structs::registry::{ModIndex, ModMask};
+use crate::structs::registry::{ModIndex, ModMask, RegisteredMod};
 use crate::structs::render::{RenderSize, RenderSizeState};
 use crate::structs::settings::{CheckedConfig, HclDocument, SettingsDraft};
 use crate::structs::snapshot::{LayerEntry, RenderSnapshot};
@@ -68,6 +75,14 @@ pub struct ManagerService {
     panel: PanelState,
     menu: MenuEntries,
     icons: IconBook,
+    controls: ControlBook,
+    control_versions: Arc<ControlVersions>,
+    // the PNG file of each mod slot's icon as base64, kept only while it can fit the control catalog
+    icon_files: Vec<Option<String>>,
+    // the icon each mod is packaged with, the same way; the catalog shows it while the mod has set none
+    packaged_icons: Vec<Option<String>>,
+    // a hash of the buttons a lease blocks now, to see that their availability changed
+    blocked_buttons: u64,
     /// The mods that have read the language code. Only these get `LocaleChanged`: a mod built for an ABI older
     /// than 1.5 never reads it, and cannot decode that event kind.
     locale_readers: ModMask,
@@ -113,6 +128,11 @@ impl ManagerService {
             panel: PanelState::new(config.menu_button),
             menu: MenuEntries::new(),
             icons: IconBook::new(slots),
+            controls: ControlBook::new(slots, budgets.controls_per_mod),
+            control_versions: ControlVersions::new_shared(),
+            icon_files: (0..slots).map(|_| None).collect(),
+            packaged_icons: (0..slots).map(|_| None).collect(),
+            blocked_buttons: DefaultHasher::new().finish(),
             locale_readers: ModMask::default(),
             replies: LayerReplies::new(slots),
             mods: (0..slots).map(|_| None).collect(),
@@ -181,6 +201,7 @@ impl ManagerService {
             self.hub.push(index, ModEvent::Disabled);
         }
         self.refresh();
+        self.control_versions.bump_catalog();
         Ok((index, checked))
     }
 
@@ -196,6 +217,33 @@ impl ManagerService {
         Ok(())
     }
 
+    /// Keeps the PNG file of the mod's icon for the control catalog, or drops it for `None`. A file whose base64 text
+    /// is longer than the pictures of the catalog may be is not kept.
+    pub fn set_icon_file(&mut self, index: ModIndex, png: Option<&[u8]>) -> Result<(), ManagerError> {
+        self.registry.get(index).ok_or(ManagerError::UnknownMod)?;
+        Self::keep_icon_file(&mut self.icon_files, &self.control_versions, index, png);
+        Ok(())
+    }
+
+    /// Keeps the PNG file the mod in `index` is packaged with, under the same limit as `set_icon_file`. The catalog
+    /// shows it while the mod has set no file of its own. The panel does not draw it.
+    pub fn set_packaged_icon(&mut self, index: ModIndex, png: &[u8]) -> Result<(), ManagerError> {
+        self.registry.get(index).ok_or(ManagerError::UnknownMod)?;
+        Self::keep_icon_file(&mut self.packaged_icons, &self.control_versions, index, Some(png));
+        Ok(())
+    }
+
+    fn keep_icon_file(files: &mut [Option<String>], versions: &ControlVersions, index: ModIndex, png: Option<&[u8]>) {
+        let text =
+            png.filter(|png| png.len().div_ceil(3) * 4 <= HubCatalogImages::MAX_BYTES).map(|png| STANDARD.encode(png));
+        if let Some(kept) = files.get_mut(usize::from(index.0))
+            && *kept != text
+        {
+            *kept = text;
+            versions.bump_catalog();
+        }
+    }
+
     /// The icon of the mod in `index`, if it set one.
     pub fn icon(&self, index: ModIndex) -> Option<&IconEntry> {
         self.icons.get(index)
@@ -209,6 +257,12 @@ impl ManagerService {
         self.arbiter.release_all(index, &mut self.hub);
         self.menu.forget(index);
         self.icons.forget(index);
+        self.controls.forget(index);
+        for files in [&mut self.icon_files, &mut self.packaged_icons] {
+            if let Some(file) = files.get_mut(usize::from(index.0)) {
+                *file = None;
+            }
+        }
         self.locale_readers.remove(index);
         self.cursor.remove(index);
         self.viewports.set(index, None);
@@ -221,6 +275,7 @@ impl ManagerService {
         self.drafts.reset(slot, HclDocument::empty());
         self.telemetry.clear_mod(index);
         self.refresh();
+        self.control_versions.bump_catalog();
     }
 
     /// Asks for a lease. A disabled mod holds no leases, so its request is `NotPermitted`, as is a capability the
@@ -455,6 +510,7 @@ impl ManagerService {
             self.clear_failures(index);
         }
         self.refresh();
+        self.control_versions.bump_catalog();
     }
 
     pub fn set_suspension_resolution(&mut self, key: PairKey, resolution: SuspensionResolution) {
@@ -588,6 +644,137 @@ impl ManagerService {
     /// The menu button's rect while it shows.
     pub fn menu_button_rect(&self) -> Option<[f32; 4]> {
         self.panel.menu_button_rect()
+    }
+
+    /// Publishes a control of the mod in `index` and returns its number (see `ControlBook`).
+    pub fn publish_control(&mut self, index: ModIndex, spec: ControlSpec) -> Result<u16, ManagerError> {
+        let enabled = self.registry.get(index).ok_or(ManagerError::UnknownMod)?.enabled;
+        let same = self.controls.published(index, &spec.id).is_some_and(|(_, entry)| entry.spec == spec);
+        let number = self.controls.publish(index, spec)?;
+        if enabled && !same {
+            self.control_versions.bump_catalog();
+            // a published control may have replaced a blocked button, so a later lease change compares without it
+            self.note_blocked_buttons();
+        }
+        Ok(number)
+    }
+
+    /// Sets the state of published control `number` of the mod in `index`. True when the state changed; an unchanged
+    /// state allocates nothing.
+    pub fn set_control_state(
+        &mut self,
+        index: ModIndex,
+        number: u16,
+        value: ControlValue,
+    ) -> Result<bool, ManagerError> {
+        let enabled = self.registry.get(index).ok_or(ManagerError::UnknownMod)?.enabled;
+        let changed = self.controls.set_state(index, number, value)?;
+        if enabled && changed {
+            self.control_versions.bump_state();
+        }
+        Ok(changed)
+    }
+
+    /// The counters that move when `control_groups` or `control_states` would answer differently, for a reader on
+    /// another thread.
+    pub fn control_versions(&self) -> Arc<ControlVersions> {
+        Arc::clone(&self.control_versions)
+    }
+
+    /// The controls of each enabled mod that has one, with the mod's PNG file as the group icon. The pictures are cut
+    /// to what `HubCatalogImages` allows.
+    pub fn control_groups(&self) -> Vec<ControlGroup> {
+        let mut images = HubCatalogImages::new();
+        let mut groups = Vec::new();
+        for registered in self.registry.iter().filter(|registered| registered.enabled) {
+            let controls = self.controls.specs(registered.index, &registered.descriptor, &mut images);
+            if controls.is_empty() {
+                continue;
+            }
+            let group = ControlGroup {
+                mod_id: registered.descriptor.id(),
+                name: registered.descriptor.display_name.chars().take(ControlBook::NAME_MAX).collect(),
+                icon_png: None,
+                controls,
+            };
+            groups.push((registered.index, group));
+        }
+        // the PNGs take what the SVGs of all groups leave
+        for (index, group) in &mut groups {
+            let slot = usize::from(index.0);
+            let file = [&self.icon_files, &self.packaged_icons]
+                .into_iter()
+                .find_map(|files| files.get(slot).and_then(Option::as_deref));
+            group.icon_png = images.take(file);
+        }
+        groups.into_iter().map(|(_, group)| group).collect()
+    }
+
+    /// The state of each control of `control_groups`, in the same order. A published control is not available while
+    /// its mod says so; a button is not available while its key bind is blocked.
+    pub fn control_states(&self) -> Vec<ControlState> {
+        let mut states = Vec::new();
+        for registered in self.registry.iter().filter(|registered| registered.enabled) {
+            for (id, keybind, entry) in self.controls.entries(registered.index, &registered.descriptor) {
+                let available = match entry {
+                    Some(entry) => entry.available,
+                    None => !keybind.is_some_and(|keybind| self.is_bind_blocked(registered.index, keybind)),
+                };
+                states.push(ControlState {
+                    mod_id: registered.descriptor.id(),
+                    control: id.to_owned(),
+                    on: entry.is_some_and(|entry| entry.on),
+                    text: entry.and_then(|entry| entry.text.clone()),
+                    available,
+                });
+            }
+        }
+        states
+    }
+
+    /// A press from outside the game. A published control gives its mod one `Control` event. A button gives the
+    /// `Pressed` and `Released` events of its key bind. A refused press queues nothing; a queue with no room for the
+    /// press refuses it with `ControlQueueFull`.
+    pub fn press_control(&mut self, press: &ControlPress) -> Result<(), ManagerError> {
+        let registered: &RegisteredMod = self
+            .registry
+            .iter()
+            .find(|registered| registered.descriptor.id() == press.mod_id)
+            .ok_or(ManagerError::ControlUnknown)?;
+        let index = registered.index;
+        let button = ControlBook::button(&registered.descriptor, &press.control);
+        let published = self.controls.published(index, &press.control);
+        if button.is_none() && published.is_none() {
+            return Err(ManagerError::ControlUnknown);
+        }
+        // a published control says itself when it can be pressed; a lease blocks only the button of a key bind
+        let available = match published {
+            Some((_, entry)) => entry.available,
+            None => !button.is_some_and(|(_, keybind)| self.is_bind_blocked(index, keybind)),
+        };
+        if !registered.enabled || !available {
+            return Err(ManagerError::ControlUnavailable);
+        }
+        let stepper = published.is_some_and(|(_, entry)| entry.spec.kind == ControlKind::Stepper);
+        let step_fits = if stepper { matches!(press.step, -1 | 1) } else { press.step == 0 };
+        if !step_fits {
+            return Err(ManagerError::ControlStep);
+        }
+        let published = published.map(|(number, _)| number);
+        let action = button.map(|(action, _)| action);
+        let queued = if let Some(control) = published {
+            self.hub.push(index, ModEvent::Control { control, step: press.step })
+        } else if let Some(action) = action {
+            // both or neither: a release that evicts its own press would do nothing
+            let queue = self.hub.queue_mut(index);
+            let room = queue.capacity() - queue.len() >= 2;
+            room && self.hub.push(index, ModEvent::Keybind { action, phase: KeybindPhase::Pressed })
+                && self.hub.push(index, ModEvent::Keybind { action, phase: KeybindPhase::Released })
+        } else {
+            false
+        };
+        self.telemetry.record_event_drops(self.hub.dropped());
+        if queued { Ok(()) } else { Err(ManagerError::ControlQueueFull) }
     }
 
     /// The snapshot the render thread draws from. Reading it does not allocate.
@@ -906,6 +1093,24 @@ impl ManagerService {
         let snapshot = self.build_snapshot();
         self.replies.retain(&snapshot.layers);
         self.snapshot.store(Arc::new(snapshot));
+        self.note_blocked_buttons();
+    }
+
+    // Moves the state version when a lease changed which buttons can be pressed.
+    fn note_blocked_buttons(&mut self) {
+        let mut hasher = DefaultHasher::new();
+        for registered in self.registry.iter().filter(|registered| registered.enabled) {
+            for (id, keybind, entry) in self.controls.entries(registered.index, &registered.descriptor) {
+                if entry.is_none() && keybind.is_some_and(|keybind| self.is_bind_blocked(registered.index, keybind)) {
+                    (registered.index.0, id).hash(&mut hasher);
+                }
+            }
+        }
+        let blocked = hasher.finish();
+        if blocked != self.blocked_buttons {
+            self.blocked_buttons = blocked;
+            self.control_versions.bump_state();
+        }
     }
 
     fn build_snapshot(&self) -> RenderSnapshot {
@@ -938,6 +1143,12 @@ impl ManagerService {
                 self.hub.push(index, ModEvent::Keybind { action, phase: KeybindPhase::Released });
             }
         }
+    }
+
+    // The key of the bind would do nothing now: another mod holds what it needs, or holds the input.
+    fn is_bind_blocked(&self, index: ModIndex, keybind: &KeybindDecl) -> bool {
+        self.arbiter.blocked(index, keybind.capability).is_some()
+            || self.arbiter.exclusive_holder(Capability::Input).is_some_and(|holder| holder != index)
     }
 
     fn forget_reply(&mut self, index: ModIndex) {

@@ -6,6 +6,8 @@ pub enum IconError {
     NotPng,
     #[error("the icon is {width} by {height} pixels, outside the allowed size")]
     BadSize { width: u32, height: u32 },
+    #[error("the icon file cannot be read")]
+    Unreadable,
     #[error("the icon data is corrupt")]
     Corrupt,
 }

@@ -15,6 +15,7 @@ pub struct HubService {
     id: InstanceId,
     local: Arc<SharedLocal>,
     gate: Arc<HubGate>,
+    controls: Arc<HubGate>,
     node: Option<HubNode>,
 }
 
@@ -23,15 +24,21 @@ impl HubService {
     pub const NODE_STOP: Duration = Duration::from_millis(1500);
     const WORKERS: usize = 2;
 
-    /// Builds the runtime. No node runs until `follow` names a port. Agent requests to the hub of this node pass `gate`.
-    pub fn new<L: LocalNode>(id: InstanceId, local: Arc<L>, gate: Arc<HubGate>) -> Result<HubService, HubServiceError> {
+    /// Builds the runtime. No node runs until `follow` names a port. Agent requests to the hub of this node pass `gate`,
+    /// and clients of its `/controls` pass `controls`.
+    pub fn new<L: LocalNode>(
+        id: InstanceId,
+        local: Arc<L>,
+        gate: Arc<HubGate>,
+        controls: Arc<HubGate>,
+    ) -> Result<HubService, HubServiceError> {
         let runtime = Builder::new_multi_thread()
             .worker_threads(Self::WORKERS)
             .thread_name("amm-hub")
             .enable_time()
             .enable_io()
             .build()?;
-        Ok(Self { runtime, id, local: Arc::new(SharedLocal::new(local)), gate, node: None })
+        Ok(Self { runtime, id, local: Arc::new(SharedLocal::new(local)), gate, controls, node: None })
     }
 
     /// Starts the node on `port`, or moves it there when it runs on another port. The same port again does nothing.
@@ -48,7 +55,7 @@ impl HubService {
             config,
             Arc::clone(&self.local),
             self.id.clone(),
-            Self::serve(config, Arc::clone(&self.gate)),
+            Self::serve(config, Arc::clone(&self.gate), Arc::clone(&self.controls)),
         );
         self.node = Some(node);
     }
@@ -72,8 +79,8 @@ impl HubService {
     }
 
     // The full server of the hub port, which logs once each time this node starts serving.
-    fn serve(config: HubConfig, gate: Arc<HubGate>) -> ServeFn {
-        let full = HubServer::serve_fn(config, gate);
+    fn serve(config: HubConfig, gate: Arc<HubGate>, controls: Arc<HubGate>) -> ServeFn {
+        let full = HubServer::serve_fn_with_controls(config, gate, controls);
         ServeFn::new(move |listener, forwarder, cancel| {
             let url = listener.local_addr().map(|address| format!("http://{address}{}", HubServer::MCP_PATH));
             let handle = full.start(listener, forwarder, cancel)?;

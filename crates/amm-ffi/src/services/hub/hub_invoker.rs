@@ -3,9 +3,13 @@ use std::ptr;
 use std::sync::Arc;
 
 use amm_abi::types::{AmmHubReply, AmmStatus};
+use amm_core::errors::ManagerError;
 use amm_core::structs::hub::HubKind;
 use amml_hub::LocalNode;
-use amml_hub_protocol::{CallBody, CallFailure, CallReply, CallRequest, Limits, NodeCatalog, RouteReply, ToolReply};
+use amml_hub_protocol::{
+    CallBody, CallFailure, CallReply, CallRequest, ControlPress, ControlState, Limits, NodeCatalog, RouteReply,
+    ToolReply,
+};
 
 use super::{HubCallbackEntry, HubSlot};
 use crate::services::HostCell;
@@ -27,22 +31,61 @@ impl HubInvoker {
         Arc::new(Self::new())
     }
 
-    /// The tools and routes registered now; empty without a host.
+    /// The tools and routes registered now, and the controls of the mods; empty without a host.
     pub fn catalog(&self) -> NodeCatalog {
-        self.cell.with(|runtime| Ok(runtime.hub_catalog().snapshot())).unwrap_or_default()
+        let catalog = self.cell.with(|runtime| {
+            let controls = runtime.manager().control_groups();
+            Ok(NodeCatalog { controls, ..runtime.hub_catalog().snapshot() })
+        });
+        catalog.unwrap_or_default()
     }
 
-    /// Changes whenever the catalog gains or loses entries; 0 without a host.
+    /// Changes whenever the tools, routes or controls of the catalog change; 0 without a host.
     pub fn catalog_version(&self) -> u64 {
-        self.cell.with(|runtime| Ok(runtime.hub_catalog().version())).unwrap_or(0)
+        let version = self
+            .cell
+            .with(|runtime| Ok(runtime.hub_catalog().version() + runtime.manager().control_versions().catalog()));
+        version.unwrap_or(0)
+    }
+
+    /// The state of each control now; empty without a host.
+    pub fn control_states(&self) -> Vec<ControlState> {
+        self.cell.with(|runtime| Ok(runtime.manager().control_states())).unwrap_or_default()
+    }
+
+    /// Changes whenever `control_states` would answer differently; 0 without a host. It does not take the host lock.
+    pub fn control_version(&self) -> u64 {
+        self.cell.shared().map_or(0, |shared| shared.control_versions().state())
     }
 
     /// Calls the tool or route of `request` and waits for the reply. For a tool, `name` is the full tool name; for a
-    /// route it is the registered path, and the method comes from the route request.
+    /// route it is the registered path, and the method comes from the route request. A control press queues its event
+    /// for the mod and does not wait for the mod.
     pub fn call(&self, request: CallRequest) -> CallReply {
+        if let CallBody::Control(press) = &request.body {
+            return self.press(press);
+        }
         match self.run(&request) {
             Ok(reply) => reply,
             Err(failure) => CallReply::Failed(failure),
+        }
+    }
+
+    fn press(&self, press: &ControlPress) -> CallReply {
+        let pressed = self.cell.with(|runtime| {
+            if runtime.table_gate().is_closed() {
+                return Ok(Err(CallFailure::Closed));
+            }
+            Ok(runtime.manager_mut().press_control(press).map_err(|error| match error {
+                ManagerError::ControlUnknown => CallFailure::NotFound,
+                other => CallFailure::Bad(other.to_string()),
+            }))
+        });
+        match pressed {
+            Ok(Ok(())) => CallReply::Done,
+            Ok(Err(failure)) => CallReply::Failed(failure),
+            Err(AmmStatus::ManagerMissing) => CallReply::Failed(CallFailure::Closed),
+            Err(status) => CallReply::Failed(CallFailure::Bad(format!("{status:?}"))),
         }
     }
 
@@ -78,6 +121,8 @@ impl HubInvoker {
                 format!("{} {}", format!("{:?}", route.method).to_uppercase(), request.name),
                 serde_json::to_vec(route),
             ),
+            // a control press has no handler in the catalog; `call` takes it before this
+            CallBody::Control(_) => return Err(CallFailure::NotFound),
         };
         let body = body.map_err(|error| CallFailure::Bad(error.to_string()))?;
         Ok((kind, key, body))
@@ -166,6 +211,14 @@ impl LocalNode for HubInvoker {
 
     fn catalog_version(&self) -> u64 {
         HubInvoker::catalog_version(self)
+    }
+
+    fn control_states(&self) -> Vec<ControlState> {
+        HubInvoker::control_states(self)
+    }
+
+    fn control_version(&self) -> u64 {
+        HubInvoker::control_version(self)
     }
 
     fn call(&self, request: CallRequest) -> CallReply {

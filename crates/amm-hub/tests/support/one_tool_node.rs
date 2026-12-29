@@ -19,7 +19,10 @@ impl LocalNode for OneToolNode {
             max_timeout_ms: 10_000,
             timeout_field: None,
         };
-        NodeCatalog { mods: vec![ModCatalog { module: "local".to_owned(), tools: vec![tool], routes: Vec::new() }] }
+        NodeCatalog {
+            mods: vec![ModCatalog { module: "local".to_owned(), tools: vec![tool], routes: Vec::new() }],
+            controls: Vec::new(),
+        }
     }
 
     fn catalog_version(&self) -> u64 {

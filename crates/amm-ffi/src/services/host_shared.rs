@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use amm_abi::types::AmmHandle;
+use amm_core::services::control::ControlVersions;
 use amm_core::structs::registry::ModMask;
 use amm_core::structs::render::RenderSize;
 use amm_core::structs::snapshot::RenderSnapshot;
@@ -12,8 +13,8 @@ use super::HolderBook;
 /// The host state other threads read without the host lock: the render snapshot (also for `panel_open`), the live
 /// generation of each slot, the holder book (for `holder`), the end of the last visible toast, whether the menu button
 /// is placed, the owners whose textures must be dropped, the forced render size (for `ResizeBuffers` and the window procedure), whether
-/// the render size needs every frame, whether the game window changed since the last frame, and the back buffer of
-/// the last Present. Every field is fixed in size.
+/// the render size needs every frame, whether the game window changed since the last frame, the back buffer of the
+/// last Present, and the control versions the hub reads. Every field is fixed in size.
 pub struct HostShared {
     snapshot: Arc<ArcSwap<RenderSnapshot>>,
     generations: [AtomicU32; ModMask::CAPACITY],
@@ -33,6 +34,7 @@ pub struct HostShared {
     // the last pointer move passed without the host lock, its x and y bits packed by `pack_point`, `NO_POINT` for
     // none; the next call under the lock routes it
     pending_pointer: AtomicU64,
+    control_versions: Arc<ControlVersions>,
 }
 
 impl HostShared {
@@ -41,7 +43,11 @@ impl HostShared {
     // two all-ones f32 bit patterns, a NaN pair no pointer position has
     const NO_POINT: u64 = u64::MAX;
 
-    pub fn new(snapshot: Arc<ArcSwap<RenderSnapshot>>, holders: Arc<HolderBook>) -> Self {
+    pub fn new(
+        snapshot: Arc<ArcSwap<RenderSnapshot>>,
+        holders: Arc<HolderBook>,
+        control_versions: Arc<ControlVersions>,
+    ) -> Self {
         Self {
             snapshot,
             generations: std::array::from_fn(|_| AtomicU32::new(0)),
@@ -55,7 +61,12 @@ impl HostShared {
             back_buffer: AtomicU64::new(0),
             back_buffer_format: AtomicU32::new(0),
             pending_pointer: AtomicU64::new(Self::NO_POINT),
+            control_versions,
         }
+    }
+
+    pub fn control_versions(&self) -> &ControlVersions {
+        &self.control_versions
     }
 
     pub fn snapshot(&self) -> &ArcSwap<RenderSnapshot> {

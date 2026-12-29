@@ -23,17 +23,18 @@ impl EventHub {
         }
     }
 
-    pub fn push(&mut self, index: ModIndex, event: ModEvent) {
+    /// True when the event is queued.
+    pub fn push(&mut self, index: ModIndex, event: ModEvent) -> bool {
         let slot = usize::from(index.0);
         if event.is_input_lease() {
-            return;
+            return false;
         }
         let Some(queue) = self.queues.get_mut(slot) else {
-            return;
+            return false;
         };
         self.sequence += 1;
         self.last_sequence[slot] = self.sequence;
-        queue.push(event);
+        queue.push(event)
     }
 
     pub fn queue_mut(&mut self, index: ModIndex) -> &mut EventQueue {
