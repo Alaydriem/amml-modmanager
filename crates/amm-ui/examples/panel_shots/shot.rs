@@ -19,10 +19,13 @@ pub enum Shot {
     ServerList,
     ServerFull,
     ServerUrl,
+    SearchEmpty,
+    SearchResults,
+    SearchNone,
 }
 
 impl Shot {
-    pub const ALL: [Shot; 13] = [
+    pub const ALL: [Shot; 16] = [
         Shot::ModList,
         Shot::General,
         Shot::Keybinds,
@@ -36,6 +39,9 @@ impl Shot {
         Shot::ServerList,
         Shot::ServerFull,
         Shot::ServerUrl,
+        Shot::SearchEmpty,
+        Shot::SearchResults,
+        Shot::SearchNone,
     ];
 
     pub fn file_name(self) -> &'static str {
@@ -53,6 +59,9 @@ impl Shot {
             Shot::ServerList => "11-general-list.png",
             Shot::ServerFull => "11b-general-list-full.png",
             Shot::ServerUrl => "11c-general-list-url.png",
+            Shot::SearchEmpty => "12-search-empty.png",
+            Shot::SearchResults => "13-search-results.png",
+            Shot::SearchNone => "14-search-none.png",
         }
     }
 
@@ -80,7 +89,9 @@ impl Shot {
         let mut controller = PanelController::new();
         let (page, tab) = match self {
             Shot::ModList => (Some(scene.freecam), PanelTab::General),
-            Shot::General | Shot::Toast => (Some(scene.minimap), PanelTab::General),
+            Shot::General | Shot::Toast | Shot::SearchEmpty | Shot::SearchResults | Shot::SearchNone => {
+                (Some(scene.minimap), PanelTab::General)
+            }
             Shot::ServerList | Shot::ServerFull | Shot::ServerUrl => (Some(servers.servers), PanelTab::General),
             Shot::Keybinds => (Some(scene.freecam), PanelTab::Keybinds),
             Shot::Capabilities => (Some(scene.freecam), PanelTab::Capabilities),
@@ -95,6 +106,12 @@ impl Shot {
         }
         if self == Shot::AllKeybinds {
             controller.show_page(PanelPage::Keybinds);
+        }
+        if self == Shot::SearchResults {
+            controller.search("zoom".to_owned());
+        }
+        if self == Shot::SearchNone {
+            controller.search("teleport".to_owned());
         }
         if self == Shot::ManagerSettings {
             controller.show_page(PanelPage::ManagerSettings);

@@ -7,4 +7,6 @@ pub enum PanelIntent {
     Action(PanelAction),
     ShowPage(PanelPage),
     BeginRebind(RebindTarget),
+    /// The text of the search field on a mod's page changed.
+    Search(String),
 }

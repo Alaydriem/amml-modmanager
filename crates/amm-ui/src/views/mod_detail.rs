@@ -5,20 +5,21 @@ use amml_ui::font::FontFace;
 use amml_ui::icon::Icon;
 use amml_ui::text::UiText;
 use amml_ui::tokens::{ColorToken, SpacingToken, color, spacing};
-use amml_ui::widget::{Chip, ChipKind, ChipTone, PageHeader, PageHeaderLead, ScrollBar, TabRow, Toggle};
-use egui::{Id, ScrollArea, Sense, Ui};
+use amml_ui::widget::{
+    Chip, ChipKind, ChipTone, PageHeader, PageHeaderLead, ScrollBar, TabRow, TextField, TextFieldKind, Toggle,
+};
+use egui::{Id, Key, Modifiers, ScrollArea, Sense, Ui};
 
 use crate::model::{PanelAction, PanelController, PanelIntent, PanelModel, PanelTab};
 use crate::runtime::IconTextures;
-use crate::views::{CapabilitiesTab, GeneralTab, KeybindsTab};
+use crate::views::{CapabilitiesTab, GeneralTab, KeybindsTab, SearchResultsView};
 use crate::{AmmId, AmmMessage};
 
-/// The right pane for one mod: its header, the tabs and the tab content.
+/// The right pane for one mod: its header, the search field, then the tabs and the tab content, or what the search
+/// found.
 pub struct ModDetailView;
 
 impl ModDetailView {
-    /// Paper: Mod manager screen 01, the space between the header and the tab row.
-    const TABS_TOP: f32 = 28.0;
     /// Paper: Mod manager screen 01, the space between the tab row and the tab's content.
     const CONTENT_TOP: f32 = 24.0;
     /// Paper: Mod manager screen 01, the space between the conflict chip and the Enabled label.
@@ -29,6 +30,27 @@ impl ModDetailView {
         (PanelTab::Keybinds, AmmMessage::Keybinds, Icon::Keyboard),
         (PanelTab::Capabilities, AmmMessage::Capabilities, Icon::Lock),
     ];
+
+    /// The id of the search field, and of its rect in the temp data.
+    pub fn search_id() -> Id {
+        Id::unique(AmmId::Search)
+    }
+
+    // the field takes the focus only from Ctrl+F or a click
+    fn search(ui: &mut Ui, controller: &PanelController, out: &mut Vec<PanelIntent>) {
+        let id = Self::search_id();
+        if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::F)) {
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
+        let mut typed = controller.search_text().to_owned();
+        let hint = Text::message(AmmMessage::SearchHint);
+        let width = ui.available_width();
+        let response = TextField::new(id, &mut typed, TextFieldKind::Search, hint).show(ui, width);
+        ui.ctx().data_mut(|data| data.insert_temp(id, response.rect));
+        if response.changed() {
+            out.push(PanelIntent::Search(typed));
+        }
+    }
 
     pub fn show(
         ui: &mut Ui,
@@ -43,7 +65,19 @@ impl ModDetailView {
         };
         ui.spacing_mut().item_spacing.y = 0.0;
         Self::header(ui, model, registered, icons, out);
-        ui.add_space(Self::TABS_TOP);
+        ui.add_space(<spacing::L as SpacingToken>::VALUE);
+        Self::search(ui, controller, out);
+        ui.add_space(<spacing::L as SpacingToken>::VALUE);
+        if let Some(results) = controller.search_results() {
+            let mut area = ScrollArea::vertical().id_salt(AmmId::Results(index)).auto_shrink([false, false]);
+            if controller.search_fresh() {
+                area = area.vertical_scroll_offset(0.0);
+            }
+            ScrollBar::show(ui, area, false, |ui| {
+                SearchResultsView::show(ui, (model, controller), registered, results, out);
+            });
+            return;
+        }
         let tab = controller.tab();
         Self::tabs(ui, tab, out);
         ui.add_space(Self::CONTENT_TOP);

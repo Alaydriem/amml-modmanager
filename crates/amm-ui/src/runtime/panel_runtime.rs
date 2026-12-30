@@ -6,14 +6,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use amml_i18n::localize::Localizer;
+use amml_i18n::text::Text;
 use amml_ui::font::FontSource;
-use amml_ui::text::UiLocale;
+use amml_ui::text::{UiLocale, UiText};
 use amml_ui::theme::Theme;
 use egui::{Context, Event, OutputCommand, PlatformOutput, RawInput, Rect};
 
+use crate::AmmMessage;
 use crate::model::{PanelAction, PanelController, PanelIntent, PanelModel};
 use crate::runtime::{IconTextures, PanelLocale};
-use crate::views::{HeaderView, PanelLayout};
+use crate::views::{HeaderView, ModDetailView, PanelLayout};
 
 /// The manager's own egui pass: the panel, the toasts and the menu button. It owns the
 /// egui context, the panel state and the reused event, intent and action buffers. The host runs it
@@ -35,6 +37,8 @@ pub struct PanelRuntime {
     menu_button: Option<[f32; 4]>,
     // the panel's close button rect in physical pixels from the last pass that drew the panel
     close_button: Option<[f32; 4]>,
+    // the search field's rect in physical pixels from the last pass that drew it
+    search_field: Option<[f32; 4]>,
     // a text field had keyboard focus at the end of the last pass
     text_focused: bool,
     // clipboard text the host read for a Ctrl+V, given to the focused field in the next pass
@@ -64,6 +68,7 @@ impl PanelRuntime {
             actions: Vec::new(),
             menu_button: None,
             close_button: None,
+            search_field: None,
             text_focused: false,
             pasted: None,
             paste_wanted: false,
@@ -77,17 +82,27 @@ impl PanelRuntime {
         self.actions.clear();
         self.intents.clear();
         self.keys(input, model);
+        self.drop_focus_after_close();
         let filtered = FrameInputData { events: &self.events, ..*input };
         let mut raw = RawInput::default();
         self.builder.build(&filtered, &mut raw);
         self.paste_into(&mut raw);
         self.icons.sync(&self.ctx, model);
-        let controller = &self.controller;
+        let controller = &mut self.controller;
         let icons = &self.icons;
         let intents = &mut self.intents;
         let mut corner = None;
-        self.ctx.data_mut(|data| data.remove::<Rect>(HeaderView::close_id()));
-        let mut output = self.ctx.run_ui(raw, |ui| corner = PanelLayout::show(ui, model, controller, icons, intents));
+        self.ctx.data_mut(|data| {
+            data.remove::<Rect>(HeaderView::close_id());
+            data.remove::<Rect>(ModDetailView::search_id());
+        });
+        let mut output = self.ctx.run_ui(raw, |ui| {
+            controller.update_search(model, || UiText::resolve(ui.ctx(), &Text::message(AmmMessage::KeybindsTitle)));
+            corner = PanelLayout::show(ui, model, controller, icons, intents);
+            if controller.apply_search(intents) {
+                ui.ctx().request_discard("the search text changed");
+            }
+        });
         let ppp = output.pixels_per_point;
         self.text_focused = self.ctx.text_edit_focused();
         self.take_copy(&mut output.platform_output);
@@ -98,6 +113,8 @@ impl PanelRuntime {
         self.menu_button = corner.map(|rect| Self::pixels(input, rect));
         let close = self.ctx.data(|data| data.get_temp::<Rect>(HeaderView::close_id()));
         self.close_button = close.map(|rect| Self::pixels(input, rect));
+        let field = self.ctx.data(|data| data.get_temp::<Rect>(ModDetailView::search_id()));
+        self.search_field = field.map(|rect| Self::pixels(input, rect));
         self.apply_intents();
         if let Some(edit) = self.controller.finish_image_pick(model) {
             self.push(&edit);
@@ -114,6 +131,11 @@ impl PanelRuntime {
     /// Where the last pass drew the panel's close button in physical pixels, or `None` when it drew no panel.
     pub fn close_button_rect(&self) -> Option<[f32; 4]> {
         self.close_button
+    }
+
+    /// Where the last pass drew the search field in physical pixels, or `None` when it drew none.
+    pub fn search_field_rect(&self) -> Option<[f32; 4]> {
+        self.search_field
     }
 
     /// True once after a pass where Ctrl+V reached a focused text field. egui has no clipboard of its own, so the
@@ -166,7 +188,7 @@ impl PanelRuntime {
     }
 
     // Takes the key events the panel itself handles out of the stream egui sees: every key while a
-    // rebind waits for its chord, where Escape cancels it, and Escape, which closes.
+    // rebind waits for its chord, where Escape cancels it, and Escape, which clears the search text, else closes.
     fn keys(&mut self, input: &FrameInputData, model: &PanelModel) {
         self.events.clear();
         let keyboard = input.input_flags & FrameInputData::ALLOW_KEYBOARD != 0;
@@ -186,13 +208,28 @@ impl PanelRuntime {
                 continue;
             }
             if event.kind == UiEventKind::Key && event.key == Self::ESCAPE {
-                if event.down {
+                if event.down && !self.controller.search_text().is_empty() {
+                    self.controller.clear_search();
+                } else if event.down {
                     self.push(&PanelAction::Close);
                 }
                 continue;
             }
             self.events.push(*event);
         }
+    }
+
+    // egui keeps the focus while no pass runs, so a field would have it again when the panel opens
+    fn drop_focus_after_close(&mut self) {
+        if !self.controller.take_closed() {
+            return;
+        }
+        self.ctx.memory_mut(|memory| {
+            if let Some(id) = memory.focused() {
+                memory.surrender_focus(id);
+            }
+        });
+        self.text_focused = false;
     }
 
     // Gives pasted text to the field that had focus in the last pass, and notes a Ctrl+V that reached one.
@@ -223,6 +260,7 @@ impl PanelRuntime {
                 PanelIntent::Action(action) => self.push(action),
                 PanelIntent::ShowPage(page) => self.controller.show_page(*page),
                 PanelIntent::BeginRebind(target) => self.controller.begin_rebind(*target),
+                PanelIntent::Search(text) => self.controller.search(text.clone()),
             }
         }
         self.intents = intents;

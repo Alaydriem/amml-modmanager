@@ -31,6 +31,7 @@ hcl-edit.workspace = true
 thiserror.workspace = true
 curia.workspace = true
 bytemuck.workspace = true
+icu_normalizer.workspace = true
 png.workspace = true
 arc-swap.workspace = true
 uuid.workspace = true

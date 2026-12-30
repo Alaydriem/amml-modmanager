@@ -369,3 +369,87 @@ fn textures_lost_reuploads_icons() {
     assert_eq!(steady, 0);
     assert_eq!(uploads(&out), 1, "the icon is uploaded again");
 }
+
+fn typed(ch: char) -> UiEvent {
+    UiEvent { kind: UiEventKind::Char, x: 0.0, y: 0.0, key: 0, modifiers: 0, down: false, ch: u32::from(ch) }
+}
+
+// a runtime on the minimap's page, with Ctrl+F pressed and `text` typed; the panel key has Ctrl in it
+fn searching(mods: &FourMods, text: &str) -> PanelRuntime {
+    let model = PanelModel::new(&mods.manager, "1.4.1", 0);
+    let mut runtime = PanelRuntime::new(FontSource::BuiltIn, "", || None);
+    runtime.controller_mut().on_action(&PanelAction::Select(Some(mods.minimap)));
+    let mut out = MeshBuffers::new();
+    runtime.run(&input(0.0), &model, &mut out);
+    let ctrl = UiEvent::MOD_CTRL;
+    let open = [key(0xA2, true, ctrl), key(0x46, true, ctrl), key(0x46, false, ctrl), key(0xA2, false, 0)];
+    runtime.run(&input_with(0.1, &open), &model, &mut out);
+    let chars: Vec<UiEvent> = text.chars().map(typed).collect();
+    runtime.run(&input_with(0.2, &chars), &model, &mut out);
+    runtime
+}
+
+fn open_panel() -> FourMods {
+    let mut mods = FourMods::new(MINIMAP_SETTINGS);
+    mods.manager.set_panel_open(true);
+    mods
+}
+
+#[test]
+fn ctrl_f_puts_the_typed_letters_in_the_search_field() {
+    let mods = open_panel();
+
+    let mut runtime = searching(&mods, "zoom");
+
+    assert_eq!(runtime.controller_mut().search_text(), "zoom");
+    assert!(runtime.search_field_rect().is_some());
+}
+
+#[test]
+fn escape_with_text_clears_it_and_the_next_escape_closes() {
+    let mods = open_panel();
+    let mut runtime = searching(&mods, "zoom");
+    let model = PanelModel::new(&mods.manager, "1.4.1", 0);
+    let mut out = MeshBuffers::new();
+    let escape = [key(0x1B, true, 0), key(0x1B, false, 0)];
+
+    let first = runtime.run(&input_with(0.3, &escape), &model, &mut out).to_vec();
+    assert_eq!(first, vec![]);
+    assert_eq!(runtime.controller_mut().search_text(), "");
+
+    let second = runtime.run(&input_with(0.4, &escape), &model, &mut out).to_vec();
+    assert_eq!(second, vec![PanelAction::Close]);
+}
+
+#[test]
+fn escape_during_a_capture_cancels_only_the_capture() {
+    let mods = open_panel();
+    let mut runtime = searching(&mods, "zoom");
+    let model = PanelModel::new(&mods.manager, "1.4.1", 0);
+    let mut out = MeshBuffers::new();
+    runtime.controller_mut().begin_rebind(RebindTarget::Mod { mod_index: mods.minimap, action: 2 });
+
+    let actions = runtime.run(&input_with(0.3, &[key(0x1B, true, 0)]), &model, &mut out).to_vec();
+
+    assert_eq!(actions, vec![]);
+    assert_eq!(runtime.controller_mut().rebinding(), None);
+    assert_eq!(runtime.controller_mut().search_text(), "zoom");
+}
+
+#[test]
+fn a_panel_opened_again_has_no_field_with_the_focus() {
+    let mut mods = open_panel();
+    let mut runtime = searching(&mods, "zoom");
+    let mut out = MeshBuffers::new();
+    // the toggle key closes through the controller, and the host draws nothing while the panel is closed
+    runtime.controller_mut().on_action(&PanelAction::Close);
+    mods.manager.set_panel_open(false);
+    runtime.controller_mut().reset();
+    mods.manager.set_panel_open(true);
+    let model = PanelModel::new(&mods.manager, "1.4.1", 0);
+    runtime.run(&input(0.3), &model, &mut out);
+
+    runtime.run(&input_with(0.4, &[typed('q')]), &model, &mut out);
+
+    assert_eq!(runtime.controller_mut().search_text(), "");
+}

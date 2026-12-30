@@ -16,6 +16,7 @@ pub mod panel_page;
 pub mod panel_tab;
 pub mod rebind_target;
 pub mod record_summary;
+pub mod search_state;
 pub mod toast_text;
 pub mod toast_words;
 
@@ -37,5 +38,6 @@ pub use panel_page::PanelPage;
 pub use panel_tab::PanelTab;
 pub use rebind_target::RebindTarget;
 pub use record_summary::RecordSummary;
+pub use search_state::SearchState;
 pub use toast_text::ToastText;
 pub use toast_words::ToastWords;

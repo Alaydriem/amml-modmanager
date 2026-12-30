@@ -1,7 +1,7 @@
 use amm_core::structs::registry::ModIndex;
 use amm_ui::model::{ImageTarget, PanelAction, PanelController, PanelIntent, PanelModel, PanelPage, PanelTab};
 use amm_ui::runtime::{IconTextures, PanelLocale};
-use amm_ui::views::PanelLayout;
+use amm_ui::views::{ModDetailView, PanelLayout};
 use amml_ui::font::FontSource;
 use amml_ui::text::UiLocale;
 use amml_ui::theme::Theme;
@@ -95,12 +95,16 @@ impl PanelHarness {
         self.time += 1.0 / 60.0;
         let raw = RawInput { screen_rect: Some(self.screen), time: Some(self.time), events, ..RawInput::default() };
         let mut intents = Vec::new();
-        let (manager, controller) = (&self.mods.manager, &self.controller);
+        let (manager, controller) = (&self.mods.manager, &mut self.controller);
         let model = PanelModel::new(manager, "1.4.1", 0);
         self.icons.sync(&self.ctx, &model);
         let icons = &self.icons;
         let mut output = self.ctx.run_ui(raw, |ui| {
+            controller.update_search(&model, || "KEYBINDS".to_owned());
             PanelLayout::show(ui, &model, controller, icons, &mut intents);
+            if controller.apply_search(&mut intents) {
+                ui.ctx().request_discard("the search text changed");
+            }
         });
         // no texture leaves this test; the font atlas is not uploaded anywhere
         output.textures_delta.clear();
@@ -122,6 +126,7 @@ impl PanelHarness {
                 }
                 PanelIntent::ShowPage(page) => self.controller.show_page(page),
                 PanelIntent::BeginRebind(target) => self.controller.begin_rebind(target),
+                PanelIntent::Search(text) => self.controller.search(text),
             }
         }
     }
@@ -144,6 +149,25 @@ impl PanelHarness {
             self.frame(vec![Event::Key { key: Key::Enter, physical_key: None, pressed, repeat: false, modifiers }]);
         }
         self.frame(Vec::new());
+    }
+
+    // a press and a release of `key` with `modifiers` held
+    pub fn key(&mut self, key: Key, modifiers: Modifiers) {
+        for pressed in [true, false] {
+            self.frame(vec![Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }]);
+        }
+    }
+
+    // gives the search field the focus with Ctrl+F, types `text` and lets the panel settle
+    pub fn search(&mut self, text: &str) {
+        self.key(Key::F, Modifiers::COMMAND);
+        self.frame(vec![Event::Text(text.to_owned())]);
+        self.run();
+    }
+
+    // where the last pass drew the search field
+    pub fn search_rect(&self) -> Option<Rect> {
+        self.ctx.data(|data| data.get_temp::<Rect>(ModDetailView::search_id()))
     }
 
     // every text the last pass painted, with its rect

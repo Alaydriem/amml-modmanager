@@ -127,6 +127,7 @@ dependencies = [
  "egui",
  "hcl-edit",
  "hcl-rs",
+ "icu_normalizer",
  "png",
  "serde",
  "serde_json",

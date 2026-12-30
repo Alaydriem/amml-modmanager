@@ -31,7 +31,7 @@ The [AMML launcher](https://github.com/alaydriem/amml/releases/latest) installs 
 
 ## Usage
 
-Open the panel with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F10</kbd>, or the **Mods** button on the start and pause screens. The key can be changed on the Keybinds page.
+Open the panel with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F10</kbd>, or the **Mods** button on the start and pause screens. The key can be changed on the Keybinds page. The search field on the page of a mod finds its settings and keybinds as you type; Ctrl + F moves the cursor to it.
 
 Config lives in `mods/amml/@amml/modmanager/config/config.hcl`.
 
