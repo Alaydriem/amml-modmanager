@@ -7,6 +7,10 @@ pub mod image_importer;
 pub mod key_names;
 pub mod manager_config_file;
 pub mod schema_checker;
+pub mod search_reveal;
+pub(crate) mod search_text;
+pub mod settings_search;
+pub(crate) mod word_match;
 
 pub use chord_text::ChordText;
 pub use color_codec::ColorCodec;
@@ -17,3 +21,7 @@ pub use image_importer::ImageImporter;
 pub use key_names::KeyNames;
 pub use manager_config_file::ManagerConfigFile;
 pub use schema_checker::SchemaChecker;
+pub use search_reveal::SearchReveal;
+pub(crate) use search_text::SearchText;
+pub use settings_search::SettingsSearch;
+pub(crate) use word_match::WordMatch;

@@ -12,6 +12,8 @@ pub enum AmmId {
     ModList,
     /// The scroll area of one tab of one mod's page.
     Pane(ModIndex, PanelTab),
+    /// The scroll area of the search results on one mod's page.
+    Results(ModIndex),
     /// The tab row of a mod's page.
     Tabs,
     /// The Conflicts page's scroll area.
@@ -38,6 +40,8 @@ pub enum AmmId {
     Record(usize, usize, usize),
     /// Where the header drew the panel's close button, kept in the temp data for the host.
     CloseButton,
+    /// The search field on a mod's page; its rect is kept under the same id for the host.
+    Search,
 }
 
 impl Hash for AmmId {
@@ -49,6 +53,7 @@ impl Hash for AmmId {
                 index.hash(state);
                 tab.hash(state);
             }
+            Self::Results(index) => index.hash(state),
             Self::Resolution(position) | Self::Setting(position) => position.hash(state),
             Self::Record(list, record, field) => {
                 list.hash(state);

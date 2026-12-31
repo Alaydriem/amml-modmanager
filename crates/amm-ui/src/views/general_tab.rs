@@ -44,84 +44,94 @@ impl GeneralTab {
             return;
         }
         ui.spacing_mut().item_spacing.y = 0.0;
-        if let Some(message) = refusal {
-            Banner::new(BannerTone::Danger, Text::message(message)).show(ui);
-            ui.add_space(<spacing::L as SpacingToken>::VALUE);
-        }
+        Self::refusal(ui, refusal);
         let mut position = 0;
         for (number, section) in sections.iter().enumerate() {
             if number > 0 {
                 ui.add_space(<spacing::L as SpacingToken>::VALUE);
             }
-            let title = Text::user(UserText::from_model(section.title.clone()));
             // a hidden field keeps its position, so the ids of the others do not move when it shows
-            let numbered: Vec<(usize, &SettingField)> = Self::fields(section)
-                .map(|field| {
-                    position += 1;
-                    (position - 1, field)
-                })
-                .collect();
-            let stacked = numbered.iter().any(|(_, field)| field.show_when.is_some());
-            let (lists, plain): (Vec<_>, Vec<_>) = numbered
-                .into_iter()
-                .filter(|(_, field)| Self::shown(model, registered, field))
-                .partition(|(_, field)| matches!(field.kind, FieldKind::List { .. }));
-            if !plain.is_empty() && stacked {
-                FieldCard::show(ui, title, |card| {
-                    for (at, field) in plain {
-                        let id = Self::field_id(registered.index, at);
-                        if let Some(value) = Self::card_row(card, model, registered.index, field, id, out) {
-                            let path = field.path.clone();
-                            out.push(PanelIntent::Action(PanelAction::Edit {
-                                mod_index: registered.index,
-                                path,
-                                value,
-                            }));
-                        }
-                    }
-                });
-            } else if !plain.is_empty() {
-                SectionCard::new(title).show(ui, |rows| {
-                    for (at, field) in plain {
-                        let id = Self::field_id(registered.index, at);
-                        if let Some(value) = Self::row(rows, model, registered.index, field, id, out) {
-                            let path = field.path.clone();
-                            out.push(PanelIntent::Action(PanelAction::Edit {
-                                mod_index: registered.index,
-                                path,
-                                value,
-                            }));
-                        }
-                    }
-                });
-            }
-            for (at, field) in lists {
-                if let FieldKind::List { add, item, summary } = &field.kind {
-                    let id = Self::field_id(registered.index, at);
-                    let list = (field, add.as_str(), item.as_slice(), summary.as_ref());
-                    ListFieldView::show(ui, (model, registered.index), list, id, out);
+            let (mut lists, mut plain) = (Vec::new(), Vec::new());
+            for field in Self::fields(section) {
+                if matches!(field.kind, FieldKind::List { .. }) {
+                    lists.push((position, field));
+                } else {
+                    plain.push((position, field));
                 }
+                position += 1;
+            }
+            plain.append(&mut lists);
+            Self::section(ui, model, registered, section, &plain, out);
+        }
+    }
+
+    /// Why the last chosen image was refused, above the settings.
+    pub fn refusal(ui: &mut Ui, refusal: Option<AmmMessage>) {
+        if let Some(message) = refusal {
+            Banner::new(BannerTone::Danger, Text::message(message)).show(ui);
+            ui.add_space(<spacing::L as SpacingToken>::VALUE);
+        }
+    }
+
+    /// The fields `fields` of one section, each with its position, in that order; the hidden ones are left out.
+    /// Settings that follow each other share a card under the section title, and a list has its own head and rows.
+    pub fn section(
+        ui: &mut Ui,
+        model: &PanelModel,
+        registered: &RegisteredMod,
+        section: &SettingsSection,
+        fields: &[(usize, &SettingField)],
+        out: &mut Vec<PanelIntent>,
+    ) {
+        let index = registered.index;
+        let stacked = Self::fields(section).any(|field| field.show_when.is_some());
+        let shown: Vec<(usize, &SettingField)> =
+            fields.iter().filter(|(_, field)| model.field_shown(index, field)).copied().collect();
+        let is_list = |(_, field): &(usize, &SettingField)| matches!(field.kind, FieldKind::List { .. });
+        for (number, run) in shown.chunk_by(|a, b| is_list(a) == is_list(b)).enumerate() {
+            if run.first().is_some_and(is_list) {
+                for &(at, field) in run {
+                    if let FieldKind::List { add, item, summary } = &field.kind {
+                        let list = (field, add.as_str(), item.as_slice(), summary.as_ref());
+                        ListFieldView::show(ui, (model, index), list, Self::field_id(index, at), out);
+                    }
+                }
+                continue;
+            }
+            if number > 0 {
+                ui.add_space(<spacing::L as SpacingToken>::VALUE);
+            }
+            let title = Text::user(UserText::from_model(section.title.clone()));
+            if stacked {
+                FieldCard::show(ui, title, |card| {
+                    for &(at, field) in run {
+                        let id = Self::field_id(index, at);
+                        if let Some(value) = Self::card_row(card, model, index, field, id, out) {
+                            Self::edit(index, field, value, out);
+                        }
+                    }
+                });
+            } else {
+                SectionCard::new(title).show(ui, |rows| {
+                    for &(at, field) in run {
+                        let id = Self::field_id(index, at);
+                        if let Some(value) = Self::row(rows, model, index, field, id, out) {
+                            Self::edit(index, field, value, out);
+                        }
+                    }
+                });
             }
         }
+    }
+
+    fn edit(index: ModIndex, field: &SettingField, value: hcl::Value, out: &mut Vec<PanelIntent>) {
+        let path = field.path.clone();
+        out.push(PanelIntent::Action(PanelAction::Edit { mod_index: index, path, value }));
     }
 
     /// The id of the field at `position` among the fields of a mod's General tab.
     pub fn field_id(index: ModIndex, position: usize) -> Id {
         Id::unique(AmmId::Setting(position)).with(index)
-    }
-
-    // false while the field's `show_when` names a field that holds another value
-    fn shown(model: &PanelModel, registered: &RegisteredMod, field: &SettingField) -> bool {
-        let Some(rule) = &field.show_when else {
-            return true;
-        };
-        let target = registered
-            .descriptor
-            .settings
-            .iter()
-            .flat_map(|section| &section.fields)
-            .find(|other| other.path == rule.field);
-        target.is_some_and(|target| model.field_value(registered.index, target) == rule.equals)
     }
 
     // one field as a row of a `FieldCard`; a field with `show_when` is a stacked field. Returns the new value when
@@ -168,7 +178,8 @@ impl GeneralTab {
         edit
     }
 
-    fn fields(section: &SettingsSection) -> impl Iterator<Item = &SettingField> {
+    /// The settings of a section that have a row: all but the chords, which the key binds show.
+    pub fn fields(section: &SettingsSection) -> impl Iterator<Item = &SettingField> {
         section.fields.iter().filter(|field| !matches!(field.kind, FieldKind::Chord))
     }
 

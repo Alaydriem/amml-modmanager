@@ -1,9 +1,12 @@
 use amm_core::structs::frame::MenuScreen;
+use amm_ui::AmmMessage;
 use amm_ui::model::{ListOpen, PanelController, PanelIntent, PanelModel};
 use amm_ui::runtime::{IconTextures, PanelLocale};
 use amm_ui::views::{GeneralTab, PanelLayout};
+use amml_i18n::text::Text;
 use amml_ui::font::FontSource;
 use amml_ui::text::UiLocale;
+use amml_ui::text::UiText;
 use amml_ui::theme::Theme;
 use egui::{Context, Ui, ViewportCommand, vec2};
 
@@ -85,6 +88,7 @@ impl ShotsApp {
                 }
                 PanelIntent::ShowPage(page) => self.controller.show_page(page),
                 PanelIntent::BeginRebind(target) => self.controller.begin_rebind(target),
+                PanelIntent::Search(text) => self.controller.search(text),
             }
         }
     }
@@ -106,6 +110,7 @@ impl eframe::App for ShotsApp {
         };
         let model = PanelModel::new(manager, Self::MANAGER_VERSION, shot.now_ms());
         self.icons.sync(ui.ctx(), &model);
+        self.controller.update_search(&model, || UiText::resolve(ui.ctx(), &Text::message(AmmMessage::KeybindsTitle)));
         if shot == Shot::ServerFull {
             let parts = (&self.controller, &self.icons);
             FullLength::paint(ui, &model, parts, self.servers.servers, &mut self.intents);

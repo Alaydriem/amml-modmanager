@@ -112,6 +112,11 @@ impl<'a> PanelModel<'a> {
         self.manager.draft().get(usize::from(index.0))
     }
 
+    /// A number that grows with each change of a setting's draft value.
+    pub fn draft_revision(&self) -> u64 {
+        self.manager.draft_revision()
+    }
+
     /// What the header says about saving now.
     pub fn save_status(&self) -> SaveStatus {
         self.manager.save_status(self.now_ms)
@@ -177,6 +182,18 @@ impl<'a> PanelModel<'a> {
     /// The draft value of a field, or its default when the draft has none.
     pub fn field_value(&self, index: ModIndex, field: &SettingField) -> hcl::Value {
         self.draft(index).and_then(|draft| draft.value(&field.path)).unwrap_or_else(|| field.default.clone())
+    }
+
+    /// False while the field's `show_when` names a field that holds another value.
+    pub fn field_shown(&self, index: ModIndex, field: &SettingField) -> bool {
+        let Some(rule) = &field.show_when else {
+            return true;
+        };
+        let target = self.registered(index).and_then(|registered| {
+            let mut fields = registered.descriptor.settings.iter().flat_map(|section| &section.fields);
+            fields.find(|other| other.path == rule.field)
+        });
+        target.is_some_and(|target| self.field_value(index, target) == rule.equals)
     }
 
     /// The chord a keybind has in the draft, or its default when the draft value does not parse.

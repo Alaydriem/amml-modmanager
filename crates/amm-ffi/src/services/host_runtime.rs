@@ -93,6 +93,7 @@ pub struct HostRuntime {
 }
 
 impl HostRuntime {
+    const ESCAPE: u32 = 0x1B;
     const TOGGLE_SEEN_LIMIT: u8 = 20;
     const CONFIG_FILE: &'static str = "config.hcl";
     const IO_FLUSH: Duration = Duration::from_secs(2);
@@ -484,6 +485,15 @@ impl HostRuntime {
             return None;
         }
         self.panel.close_button_rect()
+    }
+
+    /// Where the last frame drew the panel's search field, as `panel_close_rect` gives the close button; `None` also
+    /// on a page with no search.
+    pub fn panel_search_rect(&self) -> Option<[f32; 4]> {
+        if !self.panel_open() {
+            return None;
+        }
+        self.panel.search_field_rect()
     }
 
     /// The chord keybind `action` of `handle` uses now, as text. `None` for an action past its descriptor's list.
@@ -1008,7 +1018,9 @@ impl HostRuntime {
         let panel_open = self.manager.snapshot().panel_open;
         let button = self.manager.menu_button_rect().is_some()
             && matches!(ev, InputEvent::PointerMove { .. } | InputEvent::FocusLost);
-        if decision.to_panel || button || (panel_open && *ev == InputEvent::FocusLost) {
+        // one press of Escape takes one step in the panel, so the repeats of a held Escape do not reach it
+        let held_escape = matches!(*ev, InputEvent::Key { vk: Self::ESCAPE, repeat: true, .. });
+        if (decision.to_panel && !held_escape) || button || (panel_open && *ev == InputEvent::FocusLost) {
             self.panel_events.push(ui);
         }
         let pointer = self.manager.pointer_layer();

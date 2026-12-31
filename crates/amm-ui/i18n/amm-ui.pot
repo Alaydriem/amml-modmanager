@@ -140,6 +140,18 @@ msgstr ""
 msgid "This mod has only keybinds. Change them on the Keybinds tab."
 msgstr ""
 
+#. The hint in the empty search field on a mod's page
+msgid "Search settings and keybinds"
+msgstr ""
+
+#. Over the typed text when the search on a mod's page finds nothing
+msgid "No settings match"
+msgstr ""
+
+#. The title over the key binds that a search found; it is searched like a title
+msgid "KEYBINDS"
+msgstr ""
+
 #. How many records a list setting holds, such as a server list
 #, python-brace-format
 msgid "{count} item"

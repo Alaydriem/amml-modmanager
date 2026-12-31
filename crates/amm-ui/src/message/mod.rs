@@ -47,6 +47,9 @@ pub enum AmmMessage {
     ConflictCount,
     NoSettings,
     NoSettingsBody,
+    SearchHint,
+    NoSettingsMatch,
+    KeybindsTitle,
     ItemCount,
     Add,
     Remove,
@@ -183,6 +186,9 @@ impl Message for AmmMessage {
         Self::ConflictCount,
         Self::NoSettings,
         Self::NoSettingsBody,
+        Self::SearchHint,
+        Self::NoSettingsMatch,
+        Self::KeybindsTitle,
         Self::ItemCount,
         Self::Add,
         Self::Remove,
@@ -317,6 +323,9 @@ impl Message for AmmMessage {
             Self::ConflictCount => "{count} conflict",
             Self::NoSettings => "No settings",
             Self::NoSettingsBody => "This mod has only keybinds. Change them on the Keybinds tab.",
+            Self::SearchHint => "Search settings and keybinds",
+            Self::NoSettingsMatch => "No settings match",
+            Self::KeybindsTitle => "KEYBINDS",
             Self::ItemCount => "{count} item",
             Self::Add => "Add",
             Self::Remove => "Remove",
@@ -470,6 +479,11 @@ impl Message for AmmMessage {
             Self::NewItem => Some("The title of a collapsed record of a list setting while its title field is empty"),
             Self::ImageNotAnImage | Self::ImageTooLarge | Self::ImageUnreadable | Self::ImageNotSaved => {
                 Some("A banner on the General tab after the person chose an image that was refused")
+            }
+            Self::SearchHint => Some("The hint in the empty search field on a mod's page"),
+            Self::NoSettingsMatch => Some("Over the typed text when the search on a mod's page finds nothing"),
+            Self::KeybindsTitle => {
+                Some("The title over the key binds that a search found; it is searched like a title")
             }
             Self::ValueRange => Some("Under a number field when the typed value is outside the setting's range"),
             Self::IsAlsoBoundBy => Some("Follows the key chord in the conflict banner; {name} is the other mod"),

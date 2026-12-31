@@ -9,5 +9,6 @@ mod keybinds_tab;
 mod manager_settings;
 mod mod_list;
 mod pseudo_fit;
+mod search_results;
 mod toasts;
 mod value_text;

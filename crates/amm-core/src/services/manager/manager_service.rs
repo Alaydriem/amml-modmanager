@@ -791,6 +791,11 @@ impl ManagerService {
         self.analyzer.report()
     }
 
+    /// A number that grows with each change of a setting's draft value.
+    pub fn draft_revision(&self) -> u64 {
+        self.drafts.revision()
+    }
+
     /// The settings drafts, indexed by mod slot. A free slot holds an empty draft.
     pub fn draft(&self) -> &[SettingsDraft] {
         self.drafts.drafts()

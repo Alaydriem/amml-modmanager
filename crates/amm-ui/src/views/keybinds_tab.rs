@@ -7,7 +7,7 @@ use egui::Ui;
 
 use crate::AmmMessage;
 use crate::model::ModName;
-use crate::model::{PanelController, PanelIntent, PanelModel, RebindTarget};
+use crate::model::{KeybindRow, PanelController, PanelIntent, PanelModel, RebindTarget};
 use crate::views::{KeybindRowView, PanelHint};
 
 /// The Keybinds tab: action, chord, capability and scope for each keybind of one mod, under a banner
@@ -39,11 +39,22 @@ impl KeybindsTab {
             Self::banner(ui, model, registered, clashes.len(), *own, *other);
             ui.add_space(<spacing::M as SpacingToken>::VALUE);
         }
-        KeybindRowView::header().show(ui);
         let rows = model.keybind_rows();
         let own =
             rows.iter().filter(|row| matches!(row.target, RebindTarget::Mod { mod_index, .. } if mod_index == index));
-        for row in own {
+        Self::table(ui, model, controller, own, out);
+    }
+
+    /// The head of the table, the rows `rows` and the line that says how to set a key.
+    pub fn table<'r>(
+        ui: &mut Ui,
+        model: &PanelModel,
+        controller: &PanelController,
+        rows: impl Iterator<Item = &'r KeybindRow<'r>>,
+        out: &mut Vec<PanelIntent>,
+    ) {
+        KeybindRowView::header().show(ui);
+        for row in rows {
             let capturing = controller.rebinding() == Some(row.target);
             if KeybindRowView::show(ui, model, row, capturing).clicked() && !capturing {
                 out.push(PanelIntent::BeginRebind(row.target));

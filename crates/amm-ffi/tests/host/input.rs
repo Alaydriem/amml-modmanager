@@ -1,6 +1,6 @@
 use amm_abi::types::{AmmAcquireOutcome, AmmCapability, AmmCursorShape, AmmEventKind, AmmUiEventKind};
 use amm_core::structs::frame::FrameInputData;
-use amm_ffi::host::{amm_host_char, amm_host_focus_lost, amm_host_pointer};
+use amm_ffi::host::{amm_host_char, amm_host_focus_lost, amm_host_key, amm_host_pointer};
 use amm_ffi::types::AmmHostPointerKind;
 
 use crate::support::test_client::SeenEvent;
@@ -247,4 +247,61 @@ fn focus_loss_always_reaches_the_game_even_with_a_full_block_claim() {
 
     assert_eq!(headless.acquire_raw(1).outcome, AmmAcquireOutcome::Denied);
     assert!(!amm_host_focus_lost());
+}
+
+const KEY_F: u32 = 0x46;
+const KEY_TOGGLE: u32 = 0x79;
+const ESCAPE: u32 = 0x1B;
+const BACKSPACE: u32 = 0x08;
+
+// the open panel on a mod's page with `text` typed in its search field
+fn searching(text: &str) -> (TestHost, TestClient) {
+    let host = TestHost::new();
+    let client = TestClient::register(&host, &Descriptors::overlay("searched"), TestMesh::triangle());
+    host.key(KEY_TOGGLE, true, TestHost::CTRL | TestHost::SHIFT, 0);
+    host.key(KEY_TOGGLE, false, TestHost::CTRL | TestHost::SHIFT, 0);
+    host.frame(1);
+    host.key(KEY_F, true, TestHost::CTRL, 2);
+    host.key(KEY_F, false, TestHost::CTRL, 2);
+    host.frame(3);
+    for letter in text.chars() {
+        amm_host_char(u32::from(letter));
+    }
+    host.frame(4);
+    (host, client)
+}
+
+// a press of `vk`, the repeats a held key sends, and its release
+fn hold(host: &TestHost, vk: u32, now_ms: u64) {
+    host.key(vk, true, 0, now_ms);
+    for later in 1..4 {
+        amm_host_key(vk, true, true, 0, now_ms + later);
+    }
+    host.frame(now_ms + 4);
+    host.key(vk, false, 0, now_ms + 5);
+    host.frame(now_ms + 6);
+}
+
+#[test]
+fn a_held_escape_does_one_step_for_one_press() {
+    let (host, _client) = searching("zoom");
+
+    hold(&host, ESCAPE, 10);
+    assert!(TestHost::panel_open(), "the press clears the text and does not close");
+
+    hold(&host, ESCAPE, 30);
+    assert!(!TestHost::panel_open(), "the next press closes");
+}
+
+#[test]
+fn a_held_backspace_still_repeats_in_a_text_field() {
+    let (host, _client) = searching("zz");
+
+    host.key(BACKSPACE, true, 0, 10);
+    amm_host_key(BACKSPACE, true, true, 0, 11);
+    host.frame(12);
+    host.key(BACKSPACE, false, 0, 13);
+    hold(&host, ESCAPE, 20);
+
+    assert!(!TestHost::panel_open(), "the repeat emptied the field, so Escape closes");
 }

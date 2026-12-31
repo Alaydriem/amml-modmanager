@@ -50,8 +50,9 @@ impl ManagerInputSink {
 
     /// Where the open panel's controls are, from its last frame; `None` while it is closed or not drawn yet.
     pub fn panel_layout(&self) -> Option<PanelLayout> {
-        let close = self.cell.with(|runtime| Ok(runtime.panel_close_rect())).ok().flatten()?;
-        Some(PanelLayout { close, search: None })
+        let (close, search) =
+            self.cell.with(|runtime| Ok((runtime.panel_close_rect(), runtime.panel_search_rect()))).ok()?;
+        Some(PanelLayout { close: close?, search })
     }
 
     /// The flags the layers and the panel ask for now, with `in_play` as given. Lock-free; all false with no host.

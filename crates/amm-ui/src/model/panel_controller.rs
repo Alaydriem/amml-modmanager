@@ -1,10 +1,13 @@
 use amm_core::structs::descriptor::Chord;
 use amm_core::structs::input::Modifiers;
+use amm_core::structs::registry::ModIndex;
+use amm_core::structs::settings::SearchResults;
 
 use std::path::PathBuf;
 
 use crate::AmmMessage;
-use crate::model::{ImagePick, PanelAction, PanelModel, PanelPage, PanelTab, RebindTarget};
+use crate::model::{ImagePick, PanelAction, PanelIntent, PanelModel, PanelPage, PanelTab, RebindTarget, SearchState};
+use crate::views::PanelLayout;
 
 /// The panel's own state between frames: the page and tab shown and a keybind waiting for its new
 /// chord. It turns the operator's raw actions into the actions the host applies. Edits save on
@@ -22,6 +25,10 @@ pub struct PanelController {
     mixed: bool,
     // the file dialog of the image field being chosen
     image_pick: ImagePick,
+    // the search on the page of the mod shown
+    search: SearchState,
+    // the panel closed since the last pass, so no field keeps the focus
+    closed: bool,
 }
 
 impl PanelController {
@@ -42,6 +49,67 @@ impl PanelController {
         Self { image_pick: ImagePick::with_chooser(chooser), ..Self::default() }
     }
 
+    /// The most characters the search field takes.
+    pub const SEARCH_LIMIT: usize = SearchState::LIMIT;
+
+    /// The text of the search field.
+    pub fn search_text(&self) -> &str {
+        self.search.text()
+    }
+
+    /// What the search text finds on the page shown, or `None` while it holds no word.
+    pub fn search_results(&self) -> Option<&SearchResults> {
+        self.search.results()
+    }
+
+    /// True in a pass whose results are for a new text.
+    pub fn search_fresh(&self) -> bool {
+        self.search.fresh()
+    }
+
+    pub fn search(&mut self, text: String) {
+        self.search.set_text(text);
+    }
+
+    pub fn clear_search(&mut self) {
+        self.search.clear();
+    }
+
+    /// Brings the search results up to date before a pass; true when they were worked out. `keybinds_title` is the
+    /// title of the key bind group in the panel's language.
+    pub fn update_search(&mut self, model: &PanelModel, keybinds_title: impl FnOnce() -> String) -> bool {
+        if !model.panel_open() {
+            self.search.clear();
+            return false;
+        }
+        let shown = match PanelLayout::page(model, self) {
+            PanelPage::Mod(index) => model.registered(index),
+            _ => None,
+        };
+        self.search.update(model, shown, keybinds_title)
+    }
+
+    /// Takes the search texts out of a pass's intents at once, so a second pass of the same frame shows them; true
+    /// when the text changed.
+    pub fn apply_search(&mut self, intents: &mut Vec<PanelIntent>) -> bool {
+        let before = intents.len();
+        intents.retain_mut(|intent| match intent {
+            PanelIntent::Search(text) => {
+                self.search.set_text(std::mem::take(text));
+                false
+            }
+            _ => true,
+        });
+        intents.len() != before
+    }
+
+    // another mod or another page drops the search; the mod it is on keeps it
+    fn leave_search(&mut self, mod_index: Option<ModIndex>) {
+        if mod_index.is_none() || self.search.of() != mod_index {
+            self.search.clear();
+        }
+    }
+
     /// Why the last chosen image was refused, for the General tab to show.
     pub fn image_refusal(&self) -> Option<AmmMessage> {
         self.image_pick.refusal()
@@ -58,13 +126,16 @@ impl PanelController {
         match a {
             PanelAction::Select(target) => {
                 self.page = Some(target.map_or(PanelPage::Conflicts, PanelPage::Mod));
+                self.leave_search(*target);
                 self.stop_rebind();
             }
             PanelAction::SelectTab(tab) => {
                 self.tab = *tab;
+                self.search.clear();
                 self.stop_rebind();
             }
-            PanelAction::Close | PanelAction::Rebind { .. } | PanelAction::RebindToggle(_) => self.stop_rebind(),
+            PanelAction::Close => self.reset(),
+            PanelAction::Rebind { .. } | PanelAction::RebindToggle(_) => self.stop_rebind(),
             PanelAction::PickImage(target) => {
                 self.image_pick.start(target.clone());
                 return None;
@@ -79,9 +150,17 @@ impl PanelController {
         self.stop_rebind();
     }
 
-    /// Forgets a waiting rebind, for a panel that closed outside `on_action`. The page and tab shown stay.
+    /// Forgets a waiting rebind and the search, for a panel that closed outside `on_action`. The page and tab
+    /// shown stay.
     pub fn reset(&mut self) {
+        self.closed = true;
+        self.search.clear();
         self.stop_rebind();
+    }
+
+    /// True once after the panel closed.
+    pub fn take_closed(&mut self) -> bool {
+        std::mem::take(&mut self.closed)
     }
 
     /// Waits for the next key press as the chord of a keybind.
@@ -95,6 +174,10 @@ impl PanelController {
     /// Shows a page of the panel that is not a mod's own page.
     pub fn show_page(&mut self, page: PanelPage) {
         self.page = Some(page);
+        self.leave_search(match page {
+            PanelPage::Mod(index) => Some(index),
+            _ => None,
+        });
         self.stop_rebind();
     }
 

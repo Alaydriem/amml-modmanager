@@ -7,6 +7,7 @@ pub struct DraftBook {
     drafts: Vec<SettingsDraft>,
     edited_ms: Vec<Option<u64>>,
     debounce_ms: u64,
+    revision: u64,
 }
 
 impl DraftBook {
@@ -15,7 +16,13 @@ impl DraftBook {
             drafts: (0..slots).map(|_| SettingsDraft::new(HclDocument::empty())).collect(),
             edited_ms: vec![None; slots],
             debounce_ms,
+            revision: 0,
         }
+    }
+
+    /// A number that grows with each change of a draft.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     /// The drafts, indexed by mod slot. A free slot holds an empty draft.
@@ -28,6 +35,7 @@ impl DraftBook {
         if let Some(draft) = self.drafts.get_mut(slot) {
             *draft = SettingsDraft::new(saved);
             self.edited_ms[slot] = None;
+            self.revision += 1;
         }
     }
 
@@ -36,6 +44,7 @@ impl DraftBook {
         if let Some(draft) = self.drafts.get_mut(slot) {
             *draft = draft.edit(path, value);
             self.edited_ms[slot] = Some(now_ms);
+            self.revision += 1;
         }
     }
 
@@ -43,6 +52,7 @@ impl DraftBook {
     pub fn apply_game_change(&mut self, slot: usize, path: &str, value: hcl::Value) {
         if let Some(draft) = self.drafts.get_mut(slot) {
             *draft = draft.apply_game_change(path, value);
+            self.revision += 1;
         }
     }
 
